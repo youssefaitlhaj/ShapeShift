@@ -1,0 +1,73 @@
+name: shapeshift
+
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: .devcontainer/Dockerfile
+    volumes:
+      # The repo itself is bind-mounted, so edits from the host or from inside the
+      # container are the same files and git history stays on the host.
+      - .:/workspace:cached
+
+      # node_modules live in named volumes, NOT in the bind mount. pnpm installs
+      # platform-specific binaries (esbuild, prisma engines); sharing them with a
+      # macOS or Windows host would install the wrong architecture and break the
+      # build. These volumes keep the Linux install isolated from the host.
+      - node-modules-root:/workspace/node_modules
+      - node-modules-core:/workspace/packages/core/node_modules
+      - node-modules-api:/workspace/apps/api/node_modules
+      - node-modules-web:/workspace/apps/web/node_modules
+
+      # Claude Code login persists here, so you authenticate once per machine
+      # rather than once per container rebuild. Any account can use this image.
+      - claude-config:/home/node/.claude
+
+      # Must be mounted here, not under $HOME: pnpm relocates its store next to the
+      # workspace so it can hardlink into node_modules. Without this volume the
+      # store lands in the bind mount and pollutes the host repo.
+      - pnpm-store:/workspace/.pnpm-store
+      - command-history:/commandhistory
+    environment:
+      DATABASE_URL: postgresql://shapeshift:shapeshift@db:5432/shapeshift
+      # Vite must listen on all interfaces to be reachable from the host.
+      HOST: 0.0.0.0
+    ports:
+      # Host-side ports are overridable so a port already in use on one machine
+      # is a one-line .env change rather than an edit to this file. Container-side
+      # ports never change, so nothing inside the project needs reconfiguring.
+      - "${WEB_PORT:-5173}:5173" # web (Vite)
+      - "${API_PORT:-3000}:3000" # api (Fastify)
+    depends_on:
+      db:
+        condition: service_healthy
+    command: sleep infinity
+
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_USER: shapeshift
+      POSTGRES_PASSWORD: shapeshift
+      POSTGRES_DB: shapeshift
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    ports:
+      # Exposed so you can point a GUI client at it from the host if you want.
+      - "${DB_PORT:-5432}:5432"
+    healthcheck:
+      # The dev container waits for this, so `pnpm prisma migrate` on startup
+      # never races an unready database.
+      test: ["CMD-SHELL", "pg_isready -U shapeshift -d shapeshift"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  node-modules-root:
+  node-modules-core:
+  node-modules-api:
+  node-modules-web:
+  claude-config:
+  pnpm-store:
+  command-history:
+  pg-data:
