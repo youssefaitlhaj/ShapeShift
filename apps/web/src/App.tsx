@@ -1,4 +1,5 @@
 import { NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { useAuth } from "./auth.js";
 import { useData } from "./data.js";
 import { Dashboard } from "./screens/Dashboard.js";
 import { LogEntry } from "./screens/LogEntry.js";
@@ -40,6 +41,21 @@ function PageHead({ title, lead }: { title: string; lead?: string }) {
   );
 }
 
+function AccountMenu() {
+  const { user, signOut } = useAuth();
+  if (user === null) return null;
+  return (
+    <div className="row" style={{ gap: 8 }}>
+      <span className="phase-dates" title={user.email}>
+        {user.email}
+      </span>
+      <button className="btn" data-variant="quiet" type="button" onClick={() => void signOut()}>
+        Sign out
+      </button>
+    </div>
+  );
+}
+
 export function App() {
   const { loading, profile, activePhase } = useData();
 
@@ -63,13 +79,14 @@ export function App() {
             <h1 className="wordmark">
               Shape<span>shift</span>
             </h1>
+            <AccountMenu />
           </header>
         </div>
         <div className="tape" />
         <div className="shell">
           <PageHead
             title="Set up your profile"
-            lead="The body-fat and metabolic equations need these four things. Nothing here leaves your device."
+            lead="The body-fat and metabolic equations need these four things. They are stored against your account and visible only to you."
           />
           <Onboarding />
         </div>
@@ -94,7 +111,10 @@ export function App() {
             <NavLink to="/log">Log</NavLink>
             <NavLink to="/profile">Profile</NavLink>
           </nav>
-          <ThemeToggle />
+          <div className="row" style={{ gap: 10 }}>
+            <ThemeToggle />
+            <AccountMenu />
+          </div>
         </header>
       </div>
 

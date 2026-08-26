@@ -347,6 +347,17 @@ a {
 .field {
   display: grid;
   gap: 5px;
+  /*
+   * Pack rows to the top instead of stretching them.
+   *
+   * Fields in a row are stretched to match the tallest, and a grid's rows
+   * default to sharing that extra space. So a field WITHOUT a hint underneath
+   * grew its own label and input to fill the gap left by the neighbour that has
+   * one -- which is why the weight box stood ~12px taller than the date beside
+   * it. Packing to the start keeps every control its natural height, and hints
+   * sit directly under their input rather than being pushed away from it.
+   */
+  align-content: start;
 }
 
 .field label,
@@ -395,7 +406,15 @@ fieldset {
 .field-row {
   display: grid;
   gap: 14px;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  /*
+   * Columns are capped rather than stretched. With `1fr` a row holding two
+   * fields made each one half the card wide, while the eight-field Shape row
+   * squeezed to a sixth -- so the weight box looked three times the size of an
+   * arm measurement for no reason. A fixed ceiling keeps every input the same
+   * size no matter how many share a row.
+   */
+  grid-template-columns: repeat(auto-fit, minmax(150px, 200px));
+  justify-content: start;
 }
 
 .hint {
@@ -688,4 +707,393 @@ th {
   font-family: var(--mono);
   font-weight: 600;
   color: var(--ink);
+}
+
+/* ---- Modal ----------------------------------------------------------------
+ * Same surface, rule and type as a card -- a dialog here is a card that happens
+ * to sit above the page, not a different visual language.
+ */
+.modal {
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  width: min(520px, calc(100vw - 32px));
+  overflow: hidden;
+}
+
+.modal::backdrop {
+  /* Dim rather than tint: the page behind stays recognisable. */
+  background: #0d1513b8;
+}
+
+:root[data-theme="dark"] .modal::backdrop {
+  background: #000000cc;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .modal::backdrop {
+    background: #000000cc;
+  }
+}
+
+.modal .tape {
+  /* Full-bleed across the top of the dialog. */
+  margin: 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.modal-body {
+  padding: 20px;
+}
+
+.import-summary {
+  list-style: none;
+  margin: 0;
+  padding: 12px 14px;
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--card-sunk);
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.import-summary strong {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+/* ---- Inputs with a trailing button (password reveal) ---------------------- */
+.input-affix {
+  position: relative;
+  display: flex;
+}
+
+.input-affix input {
+  padding-right: 42px;
+}
+
+.affix-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.affix-btn:hover {
+  color: var(--ink);
+  background: var(--card);
+}
+
+.affix-btn[aria-pressed="true"] {
+  color: var(--ink);
+}
+
+/* ---- Select and date field ------------------------------------------------
+ * Both replace a native control whose popup the OS draws and CSS cannot reach.
+ * The closed button is deliberately identical to an <input> so a form reads as
+ * one set of controls.
+ */
+.select,
+.datefield {
+  position: relative;
+}
+
+.select-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 15px;
+  text-align: left;
+  color: var(--ink);
+  background: var(--card-sunk);
+  border: 1px solid var(--rule-strong);
+  border-radius: 7px;
+  padding: 9px 10px;
+  cursor: pointer;
+}
+
+.select-button:hover {
+  border-color: var(--ink-3);
+}
+
+.select-button[aria-expanded="true"] {
+  border-color: var(--ink);
+  background: var(--card);
+}
+
+.select-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.datefield-empty {
+  color: var(--ink-3);
+}
+
+.select-list {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+  background: var(--card);
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 9px;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 13.5px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.select-option[data-active="true"] {
+  background: var(--card-sunk);
+  color: var(--ink);
+}
+
+.select-option[aria-selected="true"] {
+  color: var(--ink);
+}
+
+/* ---- Calendar ------------------------------------------------------------- */
+.calendar {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 268px;
+  padding: 10px;
+  background: var(--card);
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.calendar-title {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.calendar-nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.calendar-nav:hover {
+  color: var(--ink);
+  border-color: var(--ink-3);
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.calendar-weekday {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  text-align: center;
+  padding-bottom: 4px;
+}
+
+.calendar-day {
+  aspect-ratio: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.calendar-day:hover:not(:disabled) {
+  background: var(--card-sunk);
+  color: var(--ink);
+}
+
+.calendar-day:disabled {
+  color: var(--rule-strong);
+  cursor: not-allowed;
+}
+
+/* Today is marked with the tape rule's gradation, not a fill -- a ruler tick. */
+.calendar-day[data-today="true"] {
+  border-color: var(--rule-strong);
+}
+
+.calendar-day[data-selected="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+/* ---- Measurement hints ----------------------------------------------------
+ * An info button beside a field label, revealing how to measure that site.
+ */
+.field label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hint-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.hint-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: help;
+}
+
+.hint-btn:hover,
+.hint-btn[aria-expanded="true"] {
+  color: var(--ink);
+}
+
+.hint-pop {
+  position: absolute;
+  z-index: 50;
+  left: -10px;
+  display: block;
+  width: 264px;
+  padding: 12px 13px;
+  background: var(--card);
+  border: 1px solid var(--rule-strong);
+  border-radius: 9px;
+  box-shadow: var(--shadow);
+  /* Labels are uppercase mono; the hint is prose and should read as prose. */
+  font-family: var(--sans);
+  font-size: 12.5px;
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ink-2);
+  cursor: default;
+}
+
+/* Placement is measured at open time; both sides are real positions. */
+.hint-pop[data-placement="above"] {
+  bottom: calc(100% + 8px);
+}
+
+.hint-pop[data-placement="below"] {
+  top: calc(100% + 8px);
+}
+
+.hint-pop-title {
+  display: block;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+
+.hint-pop-figure {
+  display: block;
+  padding: 6px 0 2px;
+  margin-bottom: 6px;
+  border-radius: 7px;
+  background: var(--card-sunk);
+  border: 1px solid var(--rule);
+}
+
+.hint-pop-legend {
+  display: block;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--ink-3);
+  margin-bottom: 8px;
+}
+
+.hint-pop-steps {
+  margin: 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 4px;
+}
+
+.hint-pop-note {
+  display: block;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--rule);
+  font-size: 11.5px;
+  color: var(--ink-3);
 }

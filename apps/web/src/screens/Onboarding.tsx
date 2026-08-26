@@ -1,5 +1,7 @@
 import { type FormEvent, useState } from "react";
 import type { ActivityLevel, Goal, Sex, UnitSystem } from "@shapeshift/core";
+import { DateField } from "../components/DateField.js";
+import { Select } from "../components/Select.js";
 import { useData } from "../data.js";
 import { lengthIn, lengthLabel, lengthOut, round, todayIso } from "../lib/format.js";
 import type { Phase, Profile } from "../storage/types.js";
@@ -120,22 +122,26 @@ export function Onboarding({ existing }: { existing?: Profile }) {
         <div className="field-row">
           <div className="field">
             <label htmlFor="sex">Sex</label>
-            <select id="sex" value={sex} onChange={(e) => setSex(e.target.value as Sex)}>
-              <option value="male">Male</option>
-              <option value="female">Female</option>
-            </select>
+            <Select
+              id="sex"
+              value={sex}
+              onChange={setSex}
+              options={[
+                { value: "male", label: "Male" },
+                { value: "female", label: "Female" },
+              ]}
+            />
             <span className="hint">Used by the body-fat and BMR equations.</span>
           </div>
 
           <div className="field">
             <label htmlFor="birthDate">Date of birth</label>
-            <input
+            <DateField
               id="birthDate"
-              type="date"
               value={birthDate}
-              max={new Date().toISOString().slice(0, 10)}
-              onChange={(e) => setBirthDate(e.target.value)}
-              required
+              onChange={setBirthDate}
+              max={todayIso()}
+              ariaLabel="Date of birth"
             />
             <span className="hint">Age is recalculated per entry.</span>
           </div>
@@ -158,30 +164,24 @@ export function Onboarding({ existing }: { existing?: Profile }) {
         {firstRun && (
           <div className="field">
           <label htmlFor="activity">Activity level</label>
-          <select
+          <Select
             id="activity"
             value={activityLevel}
-            onChange={(e) => setActivityLevel(e.target.value as ActivityLevel)}
-          >
-            {ACTIVITY.map(([value, text]) => (
-              <option key={value} value={value}>
-                {text}
-              </option>
-            ))}
-          </select>
+            onChange={setActivityLevel}
+            options={ACTIVITY.map(([value, label]) => ({ value, label }))}
+          />
           </div>
         )}
 
         {firstRun && (
           <div className="field">
             <label htmlFor="goal">Goal</label>
-            <select id="goal" value={goal} onChange={(e) => setGoal(e.target.value as Goal)}>
-              {GOALS.map(([value, text]) => (
-                <option key={value} value={value}>
-                  {text}
-                </option>
-              ))}
-            </select>
+            <Select
+              id="goal"
+              value={goal}
+              onChange={setGoal}
+              options={GOALS.map(([value, label]) => ({ value, label }))}
+            />
             <span className="hint">
               Starts your first phase. You can change it or begin a new phase later.
             </span>

@@ -1,0 +1,335 @@
+import cookie from "@fastify/cookie";
+import rateLimit from "@fastify/rate-limit";
+import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
+import { ZodError } from "zod";
+import {
+  SESSION_COOKIE,
+  createSessionToken,
+  hashPassword,
+  hashToken,
+  sessionExpiry,
+  userIdForToken,
+  verifyPassword,
+} from "./auth.ts";
+import { prisma } from "./prisma.ts";
+import { credentialsSchema, entrySchema, phaseSchema, profileSchema } from "./schemas.ts";
+
+const IS_PROD = process.env["NODE_ENV"] === "production";
+
+const app = Fastify({ logger: { level: IS_PROD ? "info" : "warn" } });
+
+await app.register(cookie);
+
+/**
+ * Login and registration are rate limited by IP.
+ *
+ * Without this, a 12-character password floor buys much less than it looks:
+ * an attacker can simply try common passwords across many accounts. Everything
+ * else is limited far more loosely, since it needs a valid session anyway.
+ */
+await app.register(rateLimit, { max: 300, timeWindow: "1 minute" });
+
+const authLimit = { rateLimit: { max: 10, timeWindow: "15 minutes" } };
+
+/**
+ * Turns absent optional fields into explicit nulls.
+ *
+ * Prisma reads `undefined` as "leave this column alone" and `null` as "clear
+ * it". Passing the parsed body straight through would therefore make removing a
+ * measurement impossible: deleting your hip measurement and saving would
+ * silently keep the old number. Every optional field is stated explicitly.
+ */
+type Nulled<T> = {
+  // Only widen the keys that were actually optional; required fields keep their
+  // exact type so a typo like a missing `weightKg` is still a compile error.
+  [K in keyof T]-?: undefined extends T[K] ? Exclude<T[K], undefined> | null : T[K];
+};
+
+function withNulls<T extends Record<string, unknown>>(data: T): Nulled<T> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) out[key] = value ?? null;
+  return out as Nulled<T>;
+}
+
+function setSessionCookie(reply: FastifyReply, token: string, expires: Date): void {
+  reply.setCookie(SESSION_COOKIE, token, {
+    httpOnly: true, // unreadable from JavaScript, so XSS cannot exfiltrate it
+    sameSite: "strict", // not sent cross-site, which is the CSRF defence
+    secure: IS_PROD, // HTTPS only in production; off locally so dev over http works
+    path: "/",
+    expires,
+  });
+}
+
+/**
+ * Resolves the caller, or replies 401 and returns null.
+ *
+ * Handlers call this first and use the returned id in every query, so data is
+ * scoped by the session rather than by anything the client sends.
+ */
+async function requireUser(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<string | null> {
+  const userId = await userIdForToken(prisma, request.cookies[SESSION_COOKIE]);
+  if (userId === null) {
+    await reply.code(401).send({ error: "Not signed in." });
+    return null;
+  }
+  return userId;
+}
+
+app.setErrorHandler((error: Error & { statusCode?: number }, _request, reply) => {
+  if (error instanceof ZodError) {
+    return reply.code(400).send({ error: error.issues[0]?.message ?? "Invalid request." });
+  }
+  if (error.statusCode === 429) {
+    return reply.code(429).send({ error: "Too many attempts. Try again shortly." });
+  }
+  app.log.error(error);
+  // Never leak internals to the client.
+  return reply.code(500).send({ error: "Something went wrong." });
+});
+
+app.get("/health", async () => ({ ok: true }));
+
+// ---- Auth ------------------------------------------------------------------
+
+app.post("/auth/register", { config: authLimit }, async (request, reply) => {
+  const { email, password } = credentialsSchema.parse(request.body);
+
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing !== null) {
+    // Registration unavoidably reveals whether an email is taken -- it cannot
+    // create a duplicate account. The message stays neutral in tone rather than
+    // pretending otherwise.
+    return reply.code(409).send({ error: "That email is already registered." });
+  }
+
+  const user = await prisma.user.create({
+    data: { email, passwordHash: await hashPassword(password) },
+  });
+
+  const { token, tokenHash } = createSessionToken();
+  const expires = sessionExpiry();
+  await prisma.session.create({ data: { tokenHash, userId: user.id, expiresAt: expires } });
+  setSessionCookie(reply, token, expires);
+
+  return reply.code(201).send({ id: user.id, email: user.email });
+});
+
+app.post("/auth/login", { config: authLimit }, async (request, reply) => {
+  const { email, password } = credentialsSchema.parse(request.body);
+  const user = await prisma.user.findUnique({ where: { email } });
+
+  // Hash even when the user does not exist, so a missing account and a wrong
+  // password take the same time. Otherwise response timing enumerates accounts.
+  const ok =
+    user === null
+      ? (await verifyPassword(
+          "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHRzb21lc2FsdA$0000000000000000000000000000000000000000000",
+          password,
+        ),
+        false)
+      : await verifyPassword(user.passwordHash, password);
+
+  if (!ok || user === null) {
+    return reply.code(401).send({ error: "Email or password is incorrect." });
+  }
+
+  const { token, tokenHash } = createSessionToken();
+  const expires = sessionExpiry();
+  await prisma.session.create({ data: { tokenHash, userId: user.id, expiresAt: expires } });
+  setSessionCookie(reply, token, expires);
+
+  return { id: user.id, email: user.email };
+});
+
+app.post("/auth/logout", async (request, reply) => {
+  const token = request.cookies[SESSION_COOKIE];
+  if (token !== undefined && token !== "") {
+    // Delete the session server-side; clearing the cookie alone would leave a
+    // stolen token valid for another 30 days.
+    await prisma.session.deleteMany({ where: { tokenHash: hashToken(token) } });
+  }
+  reply.clearCookie(SESSION_COOKIE, { path: "/" });
+  return { ok: true };
+});
+
+app.get("/auth/me", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, email: true }, // never select passwordHash
+  });
+  return user;
+});
+
+// ---- Profile ---------------------------------------------------------------
+
+app.get("/profile", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const profile = await prisma.profile.findUnique({
+    where: { userId },
+    select: { sex: true, birthDate: true, heightCm: true, unitSystem: true },
+  });
+  return profile;
+});
+
+app.put("/profile", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const data = profileSchema.parse(request.body);
+  await prisma.profile.upsert({
+    where: { userId },
+    create: { userId, ...data },
+    update: data,
+  });
+  return data;
+});
+
+// ---- Phases ----------------------------------------------------------------
+
+const phaseFields = {
+  id: true,
+  name: true,
+  goal: true,
+  activityLevel: true,
+  startedAt: true,
+  endedAt: true,
+} as const;
+
+app.get("/phases", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  return prisma.phase.findMany({
+    where: { userId },
+    orderBy: { startedAt: "asc" },
+    select: phaseFields,
+  });
+});
+
+app.put("/phases/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const phase = phaseSchema.parse(request.body);
+
+  // Look the id up globally first. Checking only "is it mine?" and creating
+  // otherwise would hit a primary-key collision on someone else's row -- which
+  // fails safe, but the resulting error distinguishes an id that exists from one
+  // that does not, handing out an enumeration oracle. A row owned by anyone else
+  // is reported exactly as a row that is not there.
+  const existing = await prisma.phase.findUnique({ where: { id: phase.id } });
+  if (existing !== null && existing.userId !== userId) {
+    return reply.code(404).send({ error: "No such phase." });
+  }
+
+  if (existing === null) {
+    await prisma.phase.create({ data: { ...withNulls(phase), userId } });
+  } else {
+    await prisma.phase.update({ where: { id: phase.id }, data: withNulls(phase) });
+  }
+  return phase;
+});
+
+app.delete("/phases/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { id } = request.params as { id: string };
+
+  const [phases, entries] = await Promise.all([
+    prisma.phase.findMany({ where: { userId }, orderBy: { startedAt: "asc" } }),
+    prisma.entry.findMany({ where: { userId }, orderBy: { recordedAt: "asc" } }),
+  ]);
+
+  if (!phases.some((p) => p.id === id)) {
+    // 404 rather than 403: a user should not be able to learn that someone
+    // else's phase exists.
+    return reply.code(404).send({ error: "No such phase." });
+  }
+  if (phases.length <= 1) {
+    return reply.code(409).send({ error: "There has to be at least one phase." });
+  }
+
+  // Mirrors the rule the client enforces: an owned phase cannot be removed,
+  // because its entries would silently re-home into a neighbouring phase.
+  const sorted = [...phases].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const owns = entries.some((entry) => {
+    let current = sorted[0];
+    for (const p of sorted) if (p.startedAt <= entry.recordedAt) current = p;
+    return current?.id === id;
+  });
+  if (owns) {
+    return reply.code(409).send({ error: "That phase still has entries in it." });
+  }
+
+  await prisma.phase.delete({ where: { id } });
+  return { ok: true };
+});
+
+// ---- Entries ---------------------------------------------------------------
+
+const entryFields = {
+  id: true,
+  recordedAt: true,
+  weightKg: true,
+  neckCm: true,
+  waistCm: true,
+  hipCm: true,
+  chestCm: true,
+  shouldersCm: true,
+  leftArmCm: true,
+  rightArmCm: true,
+  leftThighCm: true,
+  rightThighCm: true,
+  leftCalfCm: true,
+  rightCalfCm: true,
+  notes: true,
+} as const;
+
+app.get("/entries", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  return prisma.entry.findMany({
+    where: { userId },
+    orderBy: { recordedAt: "asc" },
+    select: entryFields,
+  });
+});
+
+app.put("/entries/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const entry = entrySchema.parse(request.body);
+
+  // Same reasoning as PUT /phases/:id -- an id belonging to another user must be
+  // indistinguishable from one that does not exist.
+  const existing = await prisma.entry.findUnique({ where: { id: entry.id } });
+  if (existing !== null && existing.userId !== userId) {
+    return reply.code(404).send({ error: "No such entry." });
+  }
+
+  if (existing === null) {
+    await prisma.entry.create({ data: { ...withNulls(entry), userId } });
+  } else {
+    await prisma.entry.update({ where: { id: entry.id }, data: withNulls(entry) });
+  }
+  return entry;
+});
+
+app.delete("/entries/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { id } = request.params as { id: string };
+
+  // deleteMany scoped by userId: deleting someone else's entry matches nothing
+  // rather than succeeding.
+  const { count } = await prisma.entry.deleteMany({ where: { id, userId } });
+  if (count === 0) return reply.code(404).send({ error: "No such entry." });
+  return { ok: true };
+});
+
+const port = Number(process.env["PORT"] ?? 3000);
+await app.listen({ port, host: "0.0.0.0" });

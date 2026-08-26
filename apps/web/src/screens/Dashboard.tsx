@@ -27,9 +27,6 @@ export function Dashboard({ profile, phase }: { profile: Profile; phase: Phase }
   const units = profile.unitSystem;
   const mass = massLabel(units);
 
-  const delta = (a: number | undefined, b: number | undefined): number | undefined =>
-    a === undefined || b === undefined ? undefined : a - b;
-
   return (
     <div className="stack">
       <div className="row spread">

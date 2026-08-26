@@ -1,0 +1,94 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  createdAt    DateTime  @default(now())
+
+  profile  Profile?
+  phases   Phase[]
+  entries  Entry[]
+  sessions Session[]
+}
+
+/// A logged-in session.
+///
+/// Only a HASH of the session token is stored, never the token itself. A stolen
+/// database dump therefore cannot be replayed as a live login -- the same
+/// reasoning that applies to passwords applies to anything that grants access.
+model Session {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// The body. One per user, so `userId` is the primary key.
+model Profile {
+  userId     String @id
+  sex        String
+  /// ISO calendar date. Stored as text, not a timestamp -- see Entry.recordedAt.
+  birthDate  String
+  heightCm   Float
+  unitSystem String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Phase {
+  id            String  @id @default(uuid())
+  userId        String
+  name          String
+  goal          String
+  activityLevel String
+  startedAt     String
+  endedAt       String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Entry {
+  id     String @id @default(uuid())
+  userId String
+
+  /// ISO calendar date ("2026-08-13"), stored as text rather than a timestamp.
+  /// A measurement happens on a day, not at an instant: storing it as a
+  /// timestamp would drag timezones into every comparison and could shift an
+  /// entry across midnight into the wrong day -- and therefore the wrong phase.
+  recordedAt String
+  weightKg   Float
+
+  neckCm  Float?
+  waistCm Float?
+  hipCm   Float?
+
+  chestCm      Float?
+  shouldersCm  Float?
+  leftArmCm    Float?
+  rightArmCm   Float?
+  leftThighCm  Float?
+  rightThighCm Float?
+  leftCalfCm   Float?
+  rightCalfCm  Float?
+
+  notes String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}

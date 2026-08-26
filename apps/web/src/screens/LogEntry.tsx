@@ -1,5 +1,10 @@
 import { type FormEvent, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { DateField } from "../components/DateField.js";
+import {
+  MeasurementHint,
+  type MeasurementSite,
+} from "../components/MeasurementHint.js";
 import { useData } from "../data.js";
 import { derive } from "../lib/derive.js";
 import {
@@ -15,21 +20,21 @@ import type { Entry, Phase, Profile } from "../storage/types.js";
 
 type Draft = Record<string, string>;
 
-const COMPOSITION: Array<[keyof Entry, string, string]> = [
-  ["neckCm", "Neck", "Just below the larynx, shoulders relaxed."],
-  ["waistCm", "Waist", "At the navel, after a normal breath out."],
-  ["hipCm", "Hip", "At the widest point."],
+const COMPOSITION: Array<[keyof Entry, string, MeasurementSite]> = [
+  ["neckCm", "Neck", "neck"],
+  ["waistCm", "Waist", "waist"],
+  ["hipCm", "Hip", "hip"],
 ];
 
-const SHAPE: Array<[keyof Entry, string]> = [
-  ["chestCm", "Chest"],
-  ["shouldersCm", "Shoulders"],
-  ["leftArmCm", "Left arm"],
-  ["rightArmCm", "Right arm"],
-  ["leftThighCm", "Left thigh"],
-  ["rightThighCm", "Right thigh"],
-  ["leftCalfCm", "Left calf"],
-  ["rightCalfCm", "Right calf"],
+const SHAPE: Array<[keyof Entry, string, MeasurementSite]> = [
+  ["chestCm", "Chest", "chest"],
+  ["shouldersCm", "Shoulders", "shoulders"],
+  ["leftArmCm", "Left arm", "arm"],
+  ["rightArmCm", "Right arm", "arm"],
+  ["leftThighCm", "Left thigh", "thigh"],
+  ["rightThighCm", "Right thigh", "thigh"],
+  ["leftCalfCm", "Left calf", "calf"],
+  ["rightCalfCm", "Right calf", "calf"],
 ];
 
 function num(draft: Draft, key: string): number | undefined {
@@ -112,19 +117,22 @@ export function LogEntry({ profile }: { profile: Profile }) {
         <div className="field-row">
           <div className="field">
             <label htmlFor="date">Date</label>
-            <input
+            <DateField
               id="date"
-              type="date"
               value={recordedAt}
+              onChange={setRecordedAt}
               max={todayIso()}
-              onChange={(e) => setRecordedAt(e.target.value)}
+              ariaLabel="Date of this entry"
             />
             {phaseForEntry !== null && phases.length > 0 && (
               <span className="hint">Falls in “{phaseForEntry.name}”.</span>
             )}
           </div>
           <div className="field">
-            <label htmlFor="weight">Weight ({massLabel(units)})</label>
+            <label htmlFor="weight">
+              Weight ({massLabel(units)})
+              <MeasurementHint site="weight" sex={profile.sex} />
+            </label>
             <input
               id="weight"
               type="number"
@@ -149,10 +157,11 @@ export function LogEntry({ profile }: { profile: Profile }) {
           </p>
         </div>
         <div className="field-row">
-          {COMPOSITION.filter(([key]) => key !== "hipCm" || needsHip).map(([key, name, hint]) => (
+          {COMPOSITION.filter(([key]) => key !== "hipCm" || needsHip).map(([key, name, site]) => (
             <div className="field" key={key as string}>
               <label htmlFor={key as string}>
                 {name} ({lengthLabel(units)})
+                <MeasurementHint site={site} sex={profile.sex} />
               </label>
               <input
                 id={key as string}
@@ -163,7 +172,6 @@ export function LogEntry({ profile }: { profile: Profile }) {
                 value={draft[key as string] ?? ""}
                 onChange={(e) => set(key as string, e.target.value)}
               />
-              <span className="hint">{hint}</span>
             </div>
           ))}
         </div>
@@ -178,10 +186,11 @@ export function LogEntry({ profile }: { profile: Profile }) {
           </p>
         </div>
         <div className="field-row">
-          {SHAPE.map(([key, name]) => (
+          {SHAPE.map(([key, name, site]) => (
             <div className="field" key={key as string}>
               <label htmlFor={key as string}>
                 {name} ({lengthLabel(units)})
+                <MeasurementHint site={site} sex={profile.sex} />
               </label>
               <input
                 id={key as string}

@@ -1,9 +1,9 @@
 import { type FormEvent, useState } from "react";
 import type { ActivityLevel, Goal } from "@shapeshift/core";
+import { Select } from "../components/Select.js";
 import { useData } from "../data.js";
 import { canDeletePhase, entriesInPhase, sortPhases } from "../lib/phases.js";
-import { formatDate, label, todayIso } from "../lib/format.js";
-import type { Phase } from "../storage/types.js";
+import { formatDate, todayIso } from "../lib/format.js";
 
 const ACTIVITY: Array<[ActivityLevel, string]> = [
   ["sedentary", "Sedentary"],
@@ -102,33 +102,23 @@ export function Phases() {
                 </div>
 
                 <div className="row" style={{ gap: 8 }}>
-                  <select
-                    aria-label={`Goal for ${phase.name}`}
-                    value={phase.goal}
-                    onChange={(e) => void savePhase({ ...phase, goal: e.target.value as Goal })}
-                    style={{ width: "auto" }}
-                  >
-                    {GOALS.map(([value, text]) => (
-                      <option key={value} value={value}>
-                        {text}
-                      </option>
-                    ))}
-                  </select>
+                  <div style={{ minWidth: 160 }}>
+                    <Select
+                      ariaLabel={`Goal for ${phase.name}`}
+                      value={phase.goal}
+                      onChange={(goal) => void savePhase({ ...phase, goal })}
+                      options={GOALS.map(([value, label]) => ({ value, label }))}
+                    />
+                  </div>
 
-                  <select
-                    aria-label={`Activity level for ${phase.name}`}
-                    value={phase.activityLevel}
-                    onChange={(e) =>
-                      void savePhase({ ...phase, activityLevel: e.target.value as ActivityLevel })
-                    }
-                    style={{ width: "auto" }}
-                  >
-                    {ACTIVITY.map(([value, text]) => (
-                      <option key={value} value={value}>
-                        {text}
-                      </option>
-                    ))}
-                  </select>
+                  <div style={{ minWidth: 170 }}>
+                    <Select
+                      ariaLabel={`Activity level for ${phase.name}`}
+                      value={phase.activityLevel}
+                      onChange={(activityLevel) => void savePhase({ ...phase, activityLevel })}
+                      options={ACTIVITY.map(([value, label]) => ({ value, label }))}
+                    />
+                  </div>
 
                   {canDeletePhase(phases, entries, phase.id) && (
                     <button
@@ -177,32 +167,22 @@ export function Phases() {
           <div className="field-row">
             <div className="field">
               <label htmlFor="phase-goal">Goal</label>
-              <select
+              <Select
                 id="phase-goal"
                 value={goal}
-                onChange={(e) => setGoal(e.target.value as Goal)}
-              >
-                {GOALS.map(([value, text]) => (
-                  <option key={value} value={value}>
-                    {text}
-                  </option>
-                ))}
-              </select>
+                onChange={setGoal}
+                options={GOALS.map(([value, label]) => ({ value, label }))}
+              />
             </div>
 
             <div className="field">
               <label htmlFor="phase-activity">Activity level</label>
-              <select
+              <Select
                 id="phase-activity"
                 value={activityLevel}
-                onChange={(e) => setActivityLevel(e.target.value as ActivityLevel)}
-              >
-                {ACTIVITY.map(([value, text]) => (
-                  <option key={value} value={value}>
-                    {text}
-                  </option>
-                ))}
-              </select>
+                onChange={setActivityLevel}
+                options={ACTIVITY.map(([value, label]) => ({ value, label }))}
+              />
             </div>
           </div>
 
