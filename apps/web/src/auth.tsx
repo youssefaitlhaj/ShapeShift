@@ -12,14 +12,29 @@ import { ApiError, request } from "./api.js";
 export interface AccountUser {
   id: string;
   email: string;
+  username: string | null;
+  firstName: string | null;
+  lastName: string | null;
+}
+
+export interface RegistrationDetails {
+  email: string;
+  password: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+  sex: "male" | "female";
+  birthDate: string;
 }
 
 interface AuthContextValue {
   loading: boolean;
   user: AccountUser | null;
   signIn(email: string, password: string): Promise<void>;
-  register(email: string, password: string): Promise<void>;
+  register(details: RegistrationDetails): Promise<void>;
   signOut(): Promise<void>;
+  /** Re-reads the account after it has been edited elsewhere. */
+  refresh(): Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -57,13 +72,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  const register = useCallback(async (email: string, password: string) => {
+  const register = useCallback(async (details: RegistrationDetails) => {
     setUser(
       await request<AccountUser>("/auth/register", {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify(details),
       }),
     );
+  }, []);
+
+  const refresh = useCallback(async () => {
+    try {
+      setUser(await request<AccountUser>("/auth/me"));
+    } catch {
+      setUser(null);
+    }
   }, []);
 
   const signOut = useCallback(async () => {
@@ -78,8 +101,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ loading, user, signIn, register, signOut }),
-    [loading, user, signIn, register, signOut],
+    () => ({ loading, user, signIn, register, signOut, refresh }),
+    [loading, user, signIn, register, signOut, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

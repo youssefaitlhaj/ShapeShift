@@ -17,14 +17,26 @@
 :root {
   color-scheme: light;
 
-  --paper: #eef1f0;
+  --paper: #efeeea;
   --card: #ffffff;
-  --card-sunk: #f6f8f7;
-  --ink: #0d1513;
-  --ink-2: #55605c;
-  --ink-3: #808c88;
-  --rule: #d7dedb;
-  --rule-strong: #b6c1bd;
+  --card-sunk: #f7f6f2;
+  --ink: #161512;
+  --ink-2: #5b5951;
+  --ink-3: #8a877e;
+  --rule: #dedcd5;
+  --rule-strong: #bfbcb2;
+
+  /*
+   * Brand bronze, sampled from the logo's metal.
+   *
+   * It carries identity and interaction -- the active tab, the primary button,
+   * the focus ring, the tape rule -- and never appears inside a plot. That
+   * boundary is what keeps it from being mistaken for a data series: colour
+   * inside a chart still means data, colour outside it means the app.
+   */
+  --brand: #7d6636;
+  --brand-ink: #ffffff;
+  --brand-soft: #7d663618;
 
   /* Data. Never used for chrome. */
   --series-weight: #2a78d6;
@@ -53,14 +65,19 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
 
-    --paper: #0f1211;
-    --card: #171b1a;
-    --card-sunk: #1e2422;
-    --ink: #f0f4f2;
-    --ink-2: #a5b0ac;
-    --ink-3: #79847f;
-    --rule: #2b3331;
-    --rule-strong: #3d4744;
+    --paper: #17181b;
+    /* The logo's own ground, so the mark sits flush on a card. */
+    --card: #212226;
+    --card-sunk: #292a2f;
+    --ink: #f1efe9;
+    --ink-2: #a8a69f;
+    --ink-3: #7c7a74;
+    --rule: #34353b;
+    --rule-strong: #45464e;
+
+    --brand: #c9b489;
+    --brand-ink: #212226;
+    --brand-soft: #c9b48922;
 
     --series-weight: #3987e5;
     --series-lean: #199e70;
@@ -81,14 +98,19 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --paper: #0f1211;
-  --card: #171b1a;
-  --card-sunk: #1e2422;
-  --ink: #f0f4f2;
-  --ink-2: #a5b0ac;
-  --ink-3: #79847f;
-  --rule: #2b3331;
-  --rule-strong: #3d4744;
+  --paper: #17181b;
+  /* The logo's own ground, so the mark sits flush on a card. */
+  --card: #212226;
+  --card-sunk: #292a2f;
+  --ink: #f1efe9;
+  --ink-2: #a8a69f;
+  --ink-3: #7c7a74;
+  --rule: #34353b;
+  --rule-strong: #45464e;
+
+  --brand: #c9b489;
+  --brand-ink: #212226;
+  --brand-soft: #c9b48922;
 
   --series-weight: #3987e5;
   --series-lean: #199e70;
@@ -132,7 +154,7 @@ a {
 }
 
 :focus-visible {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -154,15 +176,15 @@ a {
 .tape {
   height: 11px;
   background-image:
-    repeating-linear-gradient(to right, var(--rule-strong) 0 1px, transparent 1px 10px),
-    repeating-linear-gradient(to right, var(--rule-strong) 0 1px, transparent 1px 50px);
+    repeating-linear-gradient(to right, var(--brand) 0 1px, transparent 1px 10px),
+    repeating-linear-gradient(to right, var(--brand) 0 1px, transparent 1px 50px);
   background-size:
     100% 5px,
     100% 11px;
   background-position: bottom left;
   background-repeat: repeat-x;
   border-bottom: 1px solid var(--rule);
-  opacity: 0.85;
+  opacity: 0.6;
 }
 
 /* ---- Shell ---------------------------------------------------------------- */
@@ -172,13 +194,110 @@ a {
   padding: 0 20px 72px;
 }
 
+.masthead-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  /* Never squeezed by the nav. */
+  flex: none;
+  text-decoration: none;
+  color: inherit;
+}
+
+.masthead-left:hover .wordmark {
+  opacity: 0.82;
+}
+
+.account {
+  flex: none;
+}
+
+.masthead-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+/* ---- Navigation menu (narrow screens) --------------------------------------
+ * Below the breakpoint the inline bar is replaced by a menu. The trigger is
+ * hidden above it, so exactly one of the two is ever present.
+ */
+.nav-menu {
+  position: relative;
+  display: none;
+}
+
+.nav-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.nav-toggle:hover,
+.nav-toggle[aria-expanded="true"] {
+  color: var(--brand);
+  border-color: var(--brand);
+}
+
+.nav-menu-panel {
+  position: absolute;
+  z-index: 45;
+  top: calc(100% + 8px);
+  /* Right-anchored like the account menu: both hang off the same corner. */
+  right: 0;
+  min-width: 176px;
+  padding: 5px;
+  background: var(--card);
+  border: 1px solid var(--rule-strong);
+  border-radius: 9px;
+  box-shadow: var(--shadow);
+}
+
+.nav-menu-item {
+  display: block;
+  padding: 9px 10px;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--ink-2);
+}
+
+.nav-menu-item:hover {
+  background: var(--card-sunk);
+  color: var(--ink);
+}
+
+.nav-menu-item[aria-current="page"] {
+  color: var(--brand);
+  background: var(--card-sunk);
+}
+
+
 .masthead {
   display: flex;
-  align-items: baseline;
+  /*
+   * Centred, not baseline-aligned: the row mixes an image, text and an avatar,
+   * and only the text has a baseline to align to -- which left the logo and the
+   * avatar sitting at different heights from the wordmark.
+   */
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
-  flex-wrap: wrap;
-  padding: 22px 0 12px;
+  /* One line, always. Wrapping dropped the nav underneath the logo. */
+  flex-wrap: nowrap;
+  padding: 18px 0 12px;
 }
 
 .wordmark {
@@ -191,16 +310,17 @@ a {
 }
 
 .wordmark span {
-  color: var(--ink-3);
+  color: var(--brand);
 }
 
 .nav {
   display: flex;
   gap: 2px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .nav a {
+  white-space: nowrap;
   font-family: var(--mono);
   font-size: 12px;
   letter-spacing: 0.06em;
@@ -217,13 +337,23 @@ a {
 }
 
 .nav a[aria-current="page"] {
-  color: var(--ink);
+  color: var(--brand);
   background: var(--card);
   box-shadow: var(--shadow);
 }
 
+/*
+ * The gap below the tape rule now belongs to the content area itself, not to
+ * the page heading -- the dashboard has no heading, so it was starting flush
+ * against the rule while every other screen had 26px of air. Moving the space
+ * up one level means each screen gets it whether or not it has a title.
+ */
+main.shell {
+  padding-top: 26px;
+}
+
 .page-head {
-  padding: 26px 0 18px;
+  padding: 0 0 18px;
 }
 
 .page-head h1 {
@@ -429,9 +559,9 @@ fieldset {
   text-transform: uppercase;
   padding: 10px 16px;
   border-radius: 7px;
-  border: 1px solid var(--ink);
-  background: var(--ink);
-  color: var(--paper);
+  border: 1px solid var(--brand);
+  background: var(--brand);
+  color: var(--brand-ink);
   cursor: pointer;
 }
 
@@ -476,8 +606,8 @@ fieldset {
 }
 
 .toggle button[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--brand);
+  color: var(--brand-ink);
 }
 
 /* ---- Chart ---------------------------------------------------------------- */
@@ -680,7 +810,7 @@ th {
 }
 
 .phase-row[data-active="true"] {
-  border-color: var(--ink);
+  border-color: var(--brand);
   background: var(--card);
 }
 
@@ -987,9 +1117,9 @@ th {
 }
 
 .calendar-day[data-selected="true"] {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--paper);
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--brand-ink);
 }
 
 /* ---- Measurement hints ----------------------------------------------------
@@ -1096,4 +1226,187 @@ th {
   border-top: 1px dashed var(--rule);
   font-size: 11.5px;
   color: var(--ink-3);
+}
+
+/* ---- Account menu ---------------------------------------------------------- */
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--card-sunk);
+  border: 1px solid var(--rule-strong);
+}
+
+.avatar-initials {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+}
+
+.account {
+  position: relative;
+}
+
+.account-btn {
+  display: inline-flex;
+  padding: 0;
+  border: none;
+  background: transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.account-btn:hover .avatar,
+.account-btn[aria-expanded="true"] .avatar {
+  border-color: var(--ink);
+}
+
+.account-menu {
+  position: absolute;
+  z-index: 45;
+  top: calc(100% + 8px);
+  /* Right-anchored: the avatar sits at the far right, so the panel must grow
+     inward rather than off the edge of the page. */
+  right: 0;
+  min-width: 216px;
+  padding: 5px;
+  background: var(--card);
+  border: 1px solid var(--rule-strong);
+  border-radius: 9px;
+  box-shadow: var(--shadow);
+}
+
+.account-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 9px 11px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 5px;
+}
+
+.account-name {
+  display: block;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.account-sub {
+  display: block;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+}
+
+.account-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.account-item:hover {
+  background: var(--card-sunk);
+  color: var(--ink);
+}
+
+/* ---- Theme chooser --------------------------------------------------------- */
+.theme-choices {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.theme-choice {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 11px 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  background: var(--card-sunk);
+  cursor: pointer;
+}
+
+.theme-choice[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: var(--card);
+}
+
+.theme-choice-name {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.theme-choice-desc {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* ---- Calendar month/year pickers ------------------------------------------- */
+.calendar-pickers {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.calendar-select {
+  width: auto;
+  padding: 4px 6px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  border-radius: 6px;
+  border: 1px solid var(--rule);
+  background: var(--card-sunk);
+  color: var(--ink);
+}
+
+/* ---- Logo ------------------------------------------------------------------
+ * Presented as a struck-metal chip on its own ground rather than knocked out:
+ * the source is a small, lossy screenshot, and cutting it out left halos around
+ * the gold. In dark mode the chip's ground matches --card exactly, so it reads
+ * as part of the surface.
+ */
+.logo {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid var(--rule-strong);
+  object-fit: cover;
+  background: #212226;
+}
+
+/* ---- Responsive: nav collapses to a menu ---------------------------------- */
+/*
+ * The breakpoint is set where the bar stops fitting comfortably, not at a round
+ * number: logo and wordmark ~152px, five links ~330px, avatar 34px, plus gaps
+ * and the shell's padding comes to roughly 600px. Below 760px it is cramped
+ * enough that the menu is the better answer.
+ */
+@media (max-width: 760px) {
+  .nav {
+    display: none;
+  }
+
+  .nav-menu {
+    display: block;
+  }
 }

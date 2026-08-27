@@ -1,0 +1,183 @@
+import { type FormEvent, useState } from "react";
+import type { UnitSystem } from "@shapeshift/core";
+import { request } from "../api.js";
+import { PasswordInput } from "../components/PasswordInput.js";
+import { useData } from "../data.js";
+import { type ThemeChoice, useTheme } from "../theme.js";
+
+const MIN_PASSWORD = 12;
+
+const THEMES: Array<[ThemeChoice, string, string]> = [
+  ["system", "Auto", "Follows your device setting."],
+  ["light", "Light", "Always light."],
+  ["dark", "Dark", "Always dark."],
+];
+
+/**
+ * Preferences, as opposed to facts about your body.
+ *
+ * Units live on the profile because they change what the app shows everywhere;
+ * theme is a per-device choice and stays in this browser.
+ */
+export function Settings() {
+  const { profile, saveProfile } = useData();
+  const { choice, setChoice } = useTheme();
+
+  const [unitsSaved, setUnitsSaved] = useState(false);
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwDone, setPwDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function onUnits(units: UnitSystem) {
+    if (profile === null || profile.unitSystem === units) return;
+    await saveProfile({ ...profile, unitSystem: units });
+    setUnitsSaved(true);
+  }
+
+  async function onPassword(event: FormEvent) {
+    event.preventDefault();
+    setPwError(null);
+    setPwDone(false);
+
+    if (next.length < MIN_PASSWORD) {
+      setPwError(`Use at least ${MIN_PASSWORD} characters.`);
+      return;
+    }
+    if (next !== confirm) {
+      setPwError("The two new passwords don't match.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await request("/auth/password", {
+        method: "POST",
+        body: JSON.stringify({ currentPassword: current, newPassword: next }),
+      });
+      setCurrent("");
+      setNext("");
+      setConfirm("");
+      setPwDone(true);
+    } catch (e) {
+      setPwError(e instanceof Error ? e.message : "Couldn't change the password.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="stack" style={{ maxWidth: 620 }}>
+      <section className="card stack" style={{ gap: 14 }}>
+        <div>
+          <p className="eyebrow" style={{ margin: 0 }}>
+            Units
+          </p>
+          <p className="chart-note">
+            Changes what you type and what you read. Everything is stored in metric either way, so
+            switching never alters a measurement you have already logged.
+          </p>
+        </div>
+        <div className="toggle">
+          <button
+            type="button"
+            aria-pressed={profile?.unitSystem === "metric"}
+            onClick={() => void onUnits("metric")}
+          >
+            kg / cm
+          </button>
+          <button
+            type="button"
+            aria-pressed={profile?.unitSystem === "imperial"}
+            onClick={() => void onUnits("imperial")}
+          >
+            lb / in
+          </button>
+        </div>
+        {unitsSaved && (
+          <p className="notice" role="status">
+            Units saved.
+          </p>
+        )}
+      </section>
+
+      <section className="card stack" style={{ gap: 14 }}>
+        <div>
+          <p className="eyebrow" style={{ margin: 0 }}>
+            Appearance
+          </p>
+          <p className="chart-note">Stored on this device, not on your account.</p>
+        </div>
+        <div className="theme-choices">
+          {THEMES.map(([value, name, description]) => (
+            <button
+              key={value}
+              type="button"
+              className="theme-choice"
+              aria-pressed={choice === value}
+              onClick={() => setChoice(value)}
+            >
+              <span className="theme-choice-name">{name}</span>
+              <span className="theme-choice-desc">{description}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <form className="card stack" style={{ gap: 14 }} onSubmit={onPassword}>
+        <div>
+          <p className="eyebrow" style={{ margin: 0 }}>
+            Password
+          </p>
+          <p className="chart-note">
+            Changing it signs out your other devices, but keeps you signed in here.
+          </p>
+        </div>
+
+        <PasswordInput
+          id="current-password"
+          label="Current password"
+          value={current}
+          onChange={setCurrent}
+          autoComplete="current-password"
+        />
+        <PasswordInput
+          id="new-password"
+          label="New password"
+          value={next}
+          onChange={setNext}
+          autoComplete="new-password"
+          minLength={MIN_PASSWORD}
+          hint={`At least ${MIN_PASSWORD} characters.`}
+        />
+        <PasswordInput
+          id="confirm-password"
+          label="Confirm new password"
+          value={confirm}
+          onChange={setConfirm}
+          autoComplete="new-password"
+          {...(confirm !== "" && confirm !== next ? { hint: "These don't match yet." } : {})}
+        />
+
+        {pwError !== null && (
+          <p className="notice" data-tone="error" role="alert">
+            {pwError}
+          </p>
+        )}
+        {pwDone && (
+          <p className="notice" role="status">
+            Password changed.
+          </p>
+        )}
+
+        <div className="row">
+          <button className="btn" type="submit" disabled={busy}>
+            {busy ? "Changing…" : "Change password"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

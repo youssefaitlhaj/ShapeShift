@@ -23,7 +23,7 @@ import {
   waistToHeightRatio,
   waistToHipRatio,
 } from "@shapeshift/core";
-import type { Entry, Phase, Profile } from "../storage/types.js";
+import type { Entry, Phase, ReadyProfile } from "../storage/types.js";
 
 /**
  * Everything the app can compute from one entry, in one object.
@@ -66,7 +66,9 @@ export interface Derived {
   bodyFatError?: string;
 }
 
-export function derive(profile: Profile, phase: Phase, entry: Entry): Derived {
+// Takes ReadyProfile, not Profile: every equation here needs a height, and the
+// app has already established one before any screen calls this.
+export function derive(profile: ReadyProfile, phase: Phase, entry: Entry): Derived {
   const ageYears = calculateAgeYears(new Date(profile.birthDate), new Date(entry.recordedAt));
   const bmi = calculateBmi({ weightKg: entry.weightKg, heightCm: profile.heightCm });
 

@@ -1,9 +1,8 @@
 import { type FormEvent, useState } from "react";
-import type { ActivityLevel, Goal, Sex, UnitSystem } from "@shapeshift/core";
-import { DateField } from "../components/DateField.js";
+import type { ActivityLevel, Goal } from "@shapeshift/core";
 import { Select } from "../components/Select.js";
 import { useData } from "../data.js";
-import { lengthIn, lengthLabel, lengthOut, round, todayIso } from "../lib/format.js";
+import { lengthIn, lengthLabel, todayIso } from "../lib/format.js";
 import type { Phase, Profile } from "../storage/types.js";
 
 const ACTIVITY: Array<[ActivityLevel, string]> = [
@@ -22,40 +21,22 @@ const GOALS: Array<[Goal, string]> = [
 ];
 
 /**
- * Collects the body facts the equations need. Sex and birth date are here
- * because the Navy and Mifflin-St Jeor equations take them as inputs -- the form
- * says so rather than asking and leaving the user to wonder why.
+ * The last step of setup.
  *
- * Goal and activity level are NOT here. They belong to a phase, so on first run
- * this form also opens your first phase; afterwards they are edited on the
- * Phases screen and this form is body facts only.
+ * Registration already captured sex and birth date, so all that remains is a
+ * height and the phase everything will be logged into. Anything else can be
+ * changed later on the Profile screen, and asking for it here would just stand
+ * between someone and their first entry.
  */
-export function Onboarding({ existing }: { existing?: Profile }) {
-  const { saveProfile, startPhase, activePhase } = useData();
-  const firstRun = existing === undefined;
-  const [units, setUnits] = useState<UnitSystem>(existing?.unitSystem ?? "metric");
-  const [sex, setSex] = useState<Sex>(existing?.sex ?? "male");
-  const [birthDate, setBirthDate] = useState(existing?.birthDate ?? "");
-  const [height, setHeight] = useState(
-    existing === undefined ? "" : String(round(lengthOut(existing.heightCm, units))),
-  );
-  const [activityLevel, setActivityLevel] = useState<ActivityLevel>(
-    activePhase?.activityLevel ?? "moderate",
-  );
-  const [goal, setGoal] = useState<Goal>(activePhase?.goal ?? "maintain");
-  const [error, setError] = useState<string | null>(null);
+export function Onboarding({ profile }: { profile: Profile }) {
+  const { saveProfile, startPhase } = useData();
+  const units = profile.unitSystem;
 
-  function switchUnits(next: UnitSystem) {
-    // Convert whatever is already typed so the number keeps meaning the same
-    // body, rather than silently becoming a different height.
-    if (next !== units && height !== "") {
-      const parsed = Number(height);
-      if (Number.isFinite(parsed)) {
-        setHeight(String(round(lengthOut(lengthIn(parsed, units), next))));
-      }
-    }
-    setUnits(next);
-  }
+  const [height, setHeight] = useState("");
+  const [activityLevel, setActivityLevel] = useState<ActivityLevel>("moderate");
+  const [goal, setGoal] = useState<Goal>("maintain");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -66,25 +47,11 @@ export function Onboarding({ existing }: { existing?: Profile }) {
       setError("Enter your height.");
       return;
     }
-    if (birthDate === "") {
-      setError("Enter your date of birth — the BMR equation needs your age.");
-      return;
-    }
-    if (new Date(birthDate).getTime() > Date.now()) {
-      setError("That date of birth is in the future.");
-      return;
-    }
 
-    await saveProfile({
-      sex,
-      birthDate,
-      heightCm: lengthIn(heightValue, units),
-      unitSystem: units,
-    });
+    setBusy(true);
+    try {
+      await saveProfile({ ...profile, heightCm: lengthIn(heightValue, units) });
 
-    // First run opens the phase everything gets logged into. Later edits leave
-    // phases alone -- they are managed on their own screen by then.
-    if (firstRun) {
       const phase: Phase = {
         id: crypto.randomUUID(),
         name: "Tracking",
@@ -93,60 +60,15 @@ export function Onboarding({ existing }: { existing?: Profile }) {
         startedAt: todayIso(),
       };
       await startPhase(phase);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't save.");
+      setBusy(false);
     }
   }
 
   return (
-    <form className="stack" onSubmit={onSubmit} style={{ maxWidth: 560 }}>
+    <form className="stack" onSubmit={onSubmit} style={{ maxWidth: 480 }}>
       <div className="card stack" style={{ gap: 16 }}>
-        <div className="field">
-          <span className="legend">Units</span>
-          <div className="toggle">
-            <button
-              type="button"
-              aria-pressed={units === "metric"}
-              onClick={() => switchUnits("metric")}
-            >
-              kg / cm
-            </button>
-            <button
-              type="button"
-              aria-pressed={units === "imperial"}
-              onClick={() => switchUnits("imperial")}
-            >
-              lb / in
-            </button>
-          </div>
-        </div>
-
-        <div className="field-row">
-          <div className="field">
-            <label htmlFor="sex">Sex</label>
-            <Select
-              id="sex"
-              value={sex}
-              onChange={setSex}
-              options={[
-                { value: "male", label: "Male" },
-                { value: "female", label: "Female" },
-              ]}
-            />
-            <span className="hint">Used by the body-fat and BMR equations.</span>
-          </div>
-
-          <div className="field">
-            <label htmlFor="birthDate">Date of birth</label>
-            <DateField
-              id="birthDate"
-              value={birthDate}
-              onChange={setBirthDate}
-              max={todayIso()}
-              ariaLabel="Date of birth"
-            />
-            <span className="hint">Age is recalculated per entry.</span>
-          </div>
-        </div>
-
         <div className="field">
           <label htmlFor="height">Height ({lengthLabel(units)})</label>
           <input
@@ -158,11 +80,12 @@ export function Onboarding({ existing }: { existing?: Profile }) {
             value={height}
             onChange={(e) => setHeight(e.target.value)}
             required
+            autoFocus
           />
+          <span className="hint">Every body-fat and metabolic equation needs it.</span>
         </div>
 
-        {firstRun && (
-          <div className="field">
+        <div className="field">
           <label htmlFor="activity">Activity level</label>
           <Select
             id="activity"
@@ -170,23 +93,18 @@ export function Onboarding({ existing }: { existing?: Profile }) {
             onChange={setActivityLevel}
             options={ACTIVITY.map(([value, label]) => ({ value, label }))}
           />
-          </div>
-        )}
+        </div>
 
-        {firstRun && (
-          <div className="field">
-            <label htmlFor="goal">Goal</label>
-            <Select
-              id="goal"
-              value={goal}
-              onChange={setGoal}
-              options={GOALS.map(([value, label]) => ({ value, label }))}
-            />
-            <span className="hint">
-              Starts your first phase. You can change it or begin a new phase later.
-            </span>
-          </div>
-        )}
+        <div className="field">
+          <label htmlFor="goal">Goal</label>
+          <Select
+            id="goal"
+            value={goal}
+            onChange={setGoal}
+            options={GOALS.map(([value, label]) => ({ value, label }))}
+          />
+          <span className="hint">Starts your first phase. Change it whenever you like.</span>
+        </div>
       </div>
 
       {error !== null && (
@@ -196,8 +114,8 @@ export function Onboarding({ existing }: { existing?: Profile }) {
       )}
 
       <div className="row">
-        <button className="btn" type="submit">
-          {firstRun ? "Start tracking" : "Save profile"}
+        <button className="btn" type="submit" disabled={busy}>
+          {busy ? "Saving…" : "Start tracking"}
         </button>
       </div>
     </form>

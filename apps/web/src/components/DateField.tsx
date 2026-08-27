@@ -96,6 +96,16 @@ export function DateField({
     });
   }
 
+  /*
+   * Year range comes from min/max when given, so a birth-date field offers a
+   * lifetime and an entry-date field offers the years it could plausibly be --
+   * rather than one arbitrary window for both. Newest first: the year you want
+   * is far more often recent.
+   */
+  const maxYear = max === undefined ? today.year : parse(max)!.year;
+  const minYear = min === undefined ? maxYear - 120 : parse(min)!.year;
+  const years = Array.from({ length: maxYear - minYear + 1 }, (_, i) => maxYear - i);
+
   const total = daysInMonth(view.year, view.month);
   const blanks = leadingBlanks(view.year, view.month);
 
@@ -131,9 +141,39 @@ export function DateField({
             >
               <Arrow dir="left" />
             </button>
-            <span className="calendar-title" aria-live="polite">
-              {MONTHS[view.month]} {view.year}
+
+            {/*
+             * Month and year are chosen directly rather than only stepped.
+             * Reaching a birth date by clicking "previous month" is hundreds of
+             * clicks; the arrows stay for nudging between adjacent months.
+             */}
+            <span className="calendar-pickers">
+              <select
+                className="calendar-select"
+                aria-label="Month"
+                value={view.month}
+                onChange={(e) => setView((v) => ({ ...v, month: Number(e.target.value) }))}
+              >
+                {MONTHS.map((name, index) => (
+                  <option key={name} value={index}>
+                    {name.slice(0, 3)}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="calendar-select"
+                aria-label="Year"
+                value={view.year}
+                onChange={(e) => setView((v) => ({ ...v, year: Number(e.target.value) }))}
+              >
+                {years.map((year) => (
+                  <option key={year} value={year}>
+                    {year}
+                  </option>
+                ))}
+              </select>
             </span>
+
             <button
               type="button"
               className="calendar-nav"

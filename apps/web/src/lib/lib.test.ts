@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { derive } from "./derive.js";
 import { fmtDelta, lengthIn, lengthOut, massIn, massOut, round } from "./format.js";
-import type { Entry, Phase, Profile } from "../storage/types.js";
+import type { Entry, Phase, ReadyProfile } from "../storage/types.js";
 
-const profile: Profile = {
+const profile: ReadyProfile = {
   sex: "male",
   birthDate: "1994-06-15",
   heightCm: 180,

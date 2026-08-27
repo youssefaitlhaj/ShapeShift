@@ -10,6 +10,11 @@ datasource db {
 model User {
   id           String    @id @default(uuid())
   email        String    @unique
+  /// Stored lowercase so uniqueness is not case-dependent.
+  /// Nullable only so accounts created before usernames existed still load.
+  username     String?   @unique
+  firstName    String?
+  lastName     String?
   passwordHash String
   createdAt    DateTime  @default(now())
 
@@ -42,8 +47,13 @@ model Profile {
   sex        String
   /// ISO calendar date. Stored as text, not a timestamp -- see Entry.recordedAt.
   birthDate  String
-  heightCm   Float
+  /// Null until setup is finished. Registration now captures sex and birth date,
+  /// so the profile exists before height is known.
+  heightCm   Float?
   unitSystem String
+  /// Small square avatar as a data URL. Resized client-side before upload, and
+  /// size-capped server-side; too small to be worth a file store of its own.
+  avatar     String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

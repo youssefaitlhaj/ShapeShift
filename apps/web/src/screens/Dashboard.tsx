@@ -3,9 +3,9 @@ import { useData } from "../data.js";
 import { StatCard } from "../components/StatCard.js";
 import { derive } from "../lib/derive.js";
 import { fmt, formatDate, label, massLabel, massOut } from "../lib/format.js";
-import type { Phase, Profile } from "../storage/types.js";
+import type { Phase, ReadyProfile } from "../storage/types.js";
 
-export function Dashboard({ profile, phase }: { profile: Profile; phase: Phase }) {
+export function Dashboard({ profile, phase }: { profile: ReadyProfile; phase: Phase }) {
   const { latest, previous, entries, phaseOf } = useData();
 
   if (latest === null) {

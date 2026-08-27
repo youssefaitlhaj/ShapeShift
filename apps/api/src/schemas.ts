@@ -15,6 +15,37 @@ export const credentialsSchema = z.object({
   password: z.string().min(12, "Use at least 12 characters.").max(200),
 });
 
+/** Lowercased, so two people cannot take the same name in different cases. */
+export const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3, "Usernames need at least 3 characters.")
+  .max(30)
+  .regex(/^[a-z0-9._-]+$/, "Use letters, numbers, dots, dashes or underscores.");
+
+const personName = z.string().trim().min(1, "This can't be empty.").max(60);
+
+export const registerSchema = credentialsSchema.extend({
+  username: usernameSchema,
+  firstName: personName,
+  lastName: personName,
+  sex: z.enum(["male", "female"]),
+  birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected a date like 1994-06-15"),
+});
+
+/** Name and username, editable after the fact. */
+export const accountSchema = z.object({
+  username: usernameSchema,
+  firstName: personName,
+  lastName: personName,
+});
+
+export const passwordChangeSchema = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: z.string().min(12, "Use at least 12 characters.").max(200),
+});
+
 const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected a date like 2026-08-13");
@@ -22,8 +53,19 @@ const isoDate = z
 export const profileSchema = z.object({
   sex: z.enum(["male", "female"]),
   birthDate: isoDate,
-  heightCm: z.number().positive().max(300),
+  /** Absent until setup is finished. */
+  heightCm: z.number().positive().max(300).optional(),
   unitSystem: z.enum(["metric", "imperial"]),
+  /*
+   * A resized square avatar, inlined as a data URL. Capped because this column
+   * is on the hot path of every profile read, and because an unbounded string
+   * from the client is an easy way to fill a database.
+   */
+  avatar: z
+    .string()
+    .max(300_000, "That image is too large.")
+    .regex(/^data:image\/(png|jpeg|webp);base64,/, "Unsupported image format.")
+    .optional(),
 });
 
 export const phaseSchema = z.object({

@@ -4,7 +4,7 @@ import { type Band, TrendChart, type TrendPoint } from "../components/TrendChart
 import { useData } from "../data.js";
 import { derive } from "../lib/derive.js";
 import { lengthLabel, lengthOut, massLabel, massOut, round } from "../lib/format.js";
-import type { Phase, Profile } from "../storage/types.js";
+import type { Phase, ReadyProfile } from "../storage/types.js";
 import { useTheme } from "../theme.js";
 import { phaseForEntry, phaseSpan, sortPhases } from "../lib/phases.js";
 
@@ -19,7 +19,7 @@ const PARTS: Array<[string, string]> = [
   ["rightCalfCm", "Right calf"],
 ];
 
-export function Progress({ profile, phase }: { profile: Profile; phase: Phase }) {
+export function Progress({ profile, phase }: { profile: ReadyProfile; phase: Phase }) {
   const { entries, phases } = useData();
   const { palette } = useTheme();
   const units = profile.unitSystem;

@@ -12,7 +12,15 @@ import {
   verifyPassword,
 } from "./auth.ts";
 import { prisma } from "./prisma.ts";
-import { credentialsSchema, entrySchema, phaseSchema, profileSchema } from "./schemas.ts";
+import {
+  accountSchema,
+  credentialsSchema,
+  entrySchema,
+  passwordChangeSchema,
+  phaseSchema,
+  profileSchema,
+  registerSchema,
+} from "./schemas.ts";
 
 const IS_PROD = process.env["NODE_ENV"] === "production";
 
@@ -96,18 +104,33 @@ app.get("/health", async () => ({ ok: true }));
 // ---- Auth ------------------------------------------------------------------
 
 app.post("/auth/register", { config: authLimit }, async (request, reply) => {
-  const { email, password } = credentialsSchema.parse(request.body);
+  const { email, password, username, firstName, lastName, sex, birthDate } =
+    registerSchema.parse(request.body);
 
-  const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing !== null) {
+  const [byEmail, byUsername] = await Promise.all([
+    prisma.user.findUnique({ where: { email } }),
+    prisma.user.findUnique({ where: { username } }),
+  ]);
+  if (byEmail !== null) {
     // Registration unavoidably reveals whether an email is taken -- it cannot
     // create a duplicate account. The message stays neutral in tone rather than
     // pretending otherwise.
     return reply.code(409).send({ error: "That email is already registered." });
   }
+  if (byUsername !== null) {
+    return reply.code(409).send({ error: "That username is taken." });
+  }
 
-  const user = await prisma.user.create({
-    data: { email, passwordHash: await hashPassword(password) },
+  // Account and profile in one transaction: an account whose profile failed to
+  // write would leave someone signed in with nothing the equations can use.
+  const user = await prisma.$transaction(async (tx) => {
+    const created = await tx.user.create({
+      data: { email, username, firstName, lastName, passwordHash: await hashPassword(password) },
+    });
+    await tx.profile.create({
+      data: { userId: created.id, sex, birthDate, unitSystem: "metric" },
+    });
+    return created;
   });
 
   const { token, tokenHash } = createSessionToken();
@@ -115,7 +138,13 @@ app.post("/auth/register", { config: authLimit }, async (request, reply) => {
   await prisma.session.create({ data: { tokenHash, userId: user.id, expiresAt: expires } });
   setSessionCookie(reply, token, expires);
 
-  return reply.code(201).send({ id: user.id, email: user.email });
+  return reply.code(201).send({
+    id: user.id,
+    email: user.email,
+    username: user.username,
+    firstName: user.firstName,
+    lastName: user.lastName,
+  });
 });
 
 app.post("/auth/login", { config: authLimit }, async (request, reply) => {
@@ -142,7 +171,13 @@ app.post("/auth/login", { config: authLimit }, async (request, reply) => {
   await prisma.session.create({ data: { tokenHash, userId: user.id, expiresAt: expires } });
   setSessionCookie(reply, token, expires);
 
-  return { id: user.id, email: user.email };
+  return {
+    id: user.id,
+    email: user.email,
+    username: user.username,
+    firstName: user.firstName,
+    lastName: user.lastName,
+  };
 });
 
 app.post("/auth/logout", async (request, reply) => {
@@ -161,9 +196,56 @@ app.get("/auth/me", async (request, reply) => {
   if (userId === null) return;
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true }, // never select passwordHash
+    // Never select passwordHash.
+    select: { id: true, email: true, username: true, firstName: true, lastName: true },
   });
   return user;
+});
+
+app.put("/account", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const data = accountSchema.parse(request.body);
+
+  const taken = await prisma.user.findUnique({ where: { username: data.username } });
+  if (taken !== null && taken.id !== userId) {
+    return reply.code(409).send({ error: "That username is taken." });
+  }
+
+  return prisma.user.update({
+    where: { id: userId },
+    data,
+    select: { id: true, email: true, username: true, firstName: true, lastName: true },
+  });
+});
+
+app.post("/auth/password", { config: authLimit }, async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { currentPassword, newPassword } = passwordChangeSchema.parse(request.body);
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (user === null || !(await verifyPassword(user.passwordHash, currentPassword))) {
+    // Proving you know the current password is what stops a borrowed session or
+    // an unlocked laptop from locking the real owner out of their account.
+    return reply.code(403).send({ error: "That current password is incorrect." });
+  }
+
+  const token = request.cookies[SESSION_COOKIE];
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash: await hashPassword(newPassword) },
+    }),
+    // Changing a password should end sessions elsewhere -- that is the whole
+    // point of changing it after a device is lost. The current one is kept so
+    // the person doing it is not signed out of the tab they are using.
+    prisma.session.deleteMany({
+      where: { userId, ...(token === undefined ? {} : { NOT: { tokenHash: hashToken(token) } }) },
+    }),
+  ]);
+
+  return { ok: true };
 });
 
 // ---- Profile ---------------------------------------------------------------
@@ -173,7 +255,13 @@ app.get("/profile", async (request, reply) => {
   if (userId === null) return;
   const profile = await prisma.profile.findUnique({
     where: { userId },
-    select: { sex: true, birthDate: true, heightCm: true, unitSystem: true },
+    select: {
+      sex: true,
+      birthDate: true,
+      heightCm: true,
+      unitSystem: true,
+      avatar: true,
+    },
   });
   return profile;
 });
@@ -184,8 +272,8 @@ app.put("/profile", async (request, reply) => {
   const data = profileSchema.parse(request.body);
   await prisma.profile.upsert({
     where: { userId },
-    create: { userId, ...data },
-    update: data,
+    create: { userId, ...withNulls(data) },
+    update: withNulls(data),
   });
   return data;
 });

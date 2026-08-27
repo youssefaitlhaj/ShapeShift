@@ -1,0 +1,100 @@
+import { useCallback, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../auth.js";
+import { useData } from "../data.js";
+import { usePopover } from "./usePopover.js";
+
+/** Initials, as the fallback when no picture has been uploaded. */
+function initials(first: string | null, last: string | null, email: string): string {
+  const a = first?.trim()[0] ?? "";
+  const b = last?.trim()[0] ?? "";
+  const both = `${a}${b}`.toUpperCase();
+  return both !== "" ? both : (email[0] ?? "?").toUpperCase();
+}
+
+export function Avatar({ size = 34 }: { size?: number }) {
+  const { user } = useAuth();
+  const { profile } = useData();
+  if (user === null) return null;
+
+  const style = { width: size, height: size } as const;
+  if (profile?.avatar !== undefined) {
+    return <img className="avatar" style={style} src={profile.avatar} alt="" />;
+  }
+  return (
+    <span className="avatar avatar-initials" style={style} aria-hidden="true">
+      {initials(user.firstName, user.lastName, user.email)}
+    </span>
+  );
+}
+
+/**
+ * The account button and its menu.
+ *
+ * A menu rather than three separate header links: profile, settings and signing
+ * out are all "things about me", and grouping them keeps the masthead to one
+ * control no matter how many account screens exist later.
+ */
+export function AccountMenu() {
+  const { user, signOut } = useAuth();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
+  const close = useCallback(() => setOpen(false), []);
+  usePopover(rootRef, open, close);
+
+  if (user === null) return null;
+
+  const displayName =
+    user.firstName !== null && user.firstName !== ""
+      ? `${user.firstName} ${user.lastName ?? ""}`.trim()
+      : (user.username ?? user.email);
+
+  return (
+    <div className="account" ref={rootRef}>
+      <button
+        type="button"
+        className="account-btn"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="Your account"
+      >
+        <Avatar />
+      </button>
+
+      {open && (
+        <div className="account-menu" role="menu">
+          <div className="account-who">
+            <Avatar size={40} />
+            <span>
+              <span className="account-name">{displayName}</span>
+              <span className="account-sub">{user.email}</span>
+            </span>
+          </div>
+
+          <Link className="account-item" role="menuitem" to="/profile" onClick={close}>
+            Profile
+          </Link>
+          <Link className="account-item" role="menuitem" to="/settings" onClick={close}>
+            Settings
+          </Link>
+          <button
+            type="button"
+            className="account-item"
+            role="menuitem"
+            onClick={() => {
+              close();
+              // Send them home first: signing out from a screen that needs a
+              // session would otherwise render one frame against no data.
+              navigate("/");
+              void signOut();
+            }}
+          >
+            Log out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

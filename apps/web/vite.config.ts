@@ -25,8 +25,27 @@ export default defineConfig({
      */
     proxy: {
       "/api": {
-        target: "http://localhost:3000",
+        /*
+         * Overridable, because port 3000 is a popular address. Running the web
+         * app outside the container -- where 3000 may be some other project --
+         * would otherwise proxy the API quietly to the wrong server, and the
+         * first sign of it is a JSON parse error at sign-in.
+         */
+        target: process.env["API_TARGET"] ?? "http://localhost:3000",
         rewrite: (path) => path.replace(/^\/api/, ""),
+        configure: (proxy) => {
+          // Without this, an unreachable API produces a Vite HTML error page,
+          // which the client then tries to parse as JSON.
+          proxy.on("error", (_err, _req, res) => {
+            const socket = res as unknown as { writeHead?: unknown };
+            if (typeof socket.writeHead !== "function") return;
+            const response = res as import("node:http").ServerResponse;
+            response.writeHead(502, { "Content-Type": "application/json" });
+            response.end(
+              JSON.stringify({ error: "The API isn't reachable from the dev server." }),
+            );
+          });
+        },
       },
     },
   },

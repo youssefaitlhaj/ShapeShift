@@ -65,9 +65,12 @@ function Root() {
       <>
         <div className="shell">
           <header className="masthead">
-            <h1 className="wordmark">
-              Shape<span>shift</span>
-            </h1>
+            <div className="masthead-left">
+              <img className="logo" src="/logo.png" alt="" />
+              <h1 className="wordmark">
+                Shape<span>shift</span>
+              </h1>
+            </div>
           </header>
         </div>
         <div className="tape" />

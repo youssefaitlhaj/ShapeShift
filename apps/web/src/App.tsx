@@ -1,36 +1,16 @@
-import { NavLink, Navigate, Route, Routes } from "react-router-dom";
-import { useAuth } from "./auth.js";
+import { Link, Navigate, Route, Routes } from "react-router-dom";
+import { AccountMenu } from "./components/AccountMenu.js";
+import { MainNav, NavMenu } from "./components/MainNav.js";
 import { useData } from "./data.js";
 import { Dashboard } from "./screens/Dashboard.js";
 import { LogEntry } from "./screens/LogEntry.js";
 import { Nutrition } from "./screens/Nutrition.js";
 import { Onboarding } from "./screens/Onboarding.js";
+import { ProfileScreen } from "./screens/ProfileScreen.js";
+import { Settings } from "./screens/Settings.js";
 import { Phases } from "./screens/Phases.js";
 import { Progress } from "./screens/Progress.js";
-import { type ThemeChoice, useTheme } from "./theme.js";
-
-function ThemeToggle() {
-  const { choice, setChoice } = useTheme();
-  const options: Array<[ThemeChoice, string]> = [
-    ["light", "Light"],
-    ["system", "Auto"],
-    ["dark", "Dark"],
-  ];
-  return (
-    <div className="toggle" role="group" aria-label="Colour theme">
-      {options.map(([value, text]) => (
-        <button
-          key={value}
-          type="button"
-          aria-pressed={choice === value}
-          onClick={() => setChoice(value)}
-        >
-          {text}
-        </button>
-      ))}
-    </div>
-  );
-}
+import { isReady } from "./storage/types.js";
 
 function PageHead({ title, lead }: { title: string; lead?: string }) {
   return (
@@ -38,21 +18,6 @@ function PageHead({ title, lead }: { title: string; lead?: string }) {
       <h1>{title}</h1>
       {lead !== undefined && <p>{lead}</p>}
     </header>
-  );
-}
-
-function AccountMenu() {
-  const { user, signOut } = useAuth();
-  if (user === null) return null;
-  return (
-    <div className="row" style={{ gap: 8 }}>
-      <span className="phase-dates" title={user.email}>
-        {user.email}
-      </span>
-      <button className="btn" data-variant="quiet" type="button" onClick={() => void signOut()}>
-        Sign out
-      </button>
-    </div>
   );
 }
 
@@ -67,28 +32,47 @@ export function App() {
     );
   }
 
-  // Without a profile the equations have no height, sex or age to work with, and
-  // without a phase they have no goal or activity level. Onboarding creates both,
-  // so it is the whole app until they exist -- which is what lets every screen
-  // below take a non-null profile and phase.
-  if (profile === null || activePhase === null) {
+  /*
+   * Registration creates the profile, so a signed-in account without one means
+   * the record is genuinely missing rather than merely unfinished. Say so
+   * instead of dropping into a setup form that would have nothing to save onto.
+   */
+  if (profile === null) {
+    return (
+      <div className="shell">
+        <p className="empty">
+          Your profile couldn't be loaded. Try signing out and back in.
+        </p>
+      </div>
+    );
+  }
+
+  /*
+   * Height and a phase are what the equations still need. isReady proving the
+   * height exists is what lets every screen below take a ReadyProfile rather
+   * than re-checking for itself.
+   */
+  if (!isReady(profile) || activePhase === null) {
     return (
       <>
         <div className="shell">
           <header className="masthead">
-            <h1 className="wordmark">
-              Shape<span>shift</span>
-            </h1>
+            <div className="masthead-left">
+              <img className="logo" src="/logo.png" alt="" />
+              <h1 className="wordmark">
+                Shape<span>shift</span>
+              </h1>
+            </div>
             <AccountMenu />
           </header>
         </div>
         <div className="tape" />
         <div className="shell">
           <PageHead
-            title="Set up your profile"
-            lead="The body-fat and metabolic equations need these four things. They are stored against your account and visible only to you."
+            title="Your height"
+            lead="One more thing before the equations can work."
           />
-          <Onboarding />
+          <Onboarding profile={profile} />
         </div>
       </>
     );
@@ -98,21 +82,16 @@ export function App() {
     <>
       <div className="shell">
         <header className="masthead">
-          <h1 className="wordmark">
-            Shape<span>shift</span>
-          </h1>
-          <nav className="nav">
-            <NavLink to="/" end>
-              Dashboard
-            </NavLink>
-            <NavLink to="/progress">Progress</NavLink>
-            <NavLink to="/nutrition">Nutrition</NavLink>
-            <NavLink to="/phases">Phases</NavLink>
-            <NavLink to="/log">Log</NavLink>
-            <NavLink to="/profile">Profile</NavLink>
-          </nav>
-          <div className="row" style={{ gap: 10 }}>
-            <ThemeToggle />
+          {/* The mark is the way home, as it is on most sites. */}
+          <Link className="masthead-left" to="/" aria-label="ShapeShift — dashboard">
+            <img className="logo" src="/logo.png" alt="" />
+            <h1 className="wordmark">
+              Shape<span>shift</span>
+            </h1>
+          </Link>
+          <MainNav />
+          <div className="masthead-right">
+            <NavMenu />
             <AccountMenu />
           </div>
         </header>
@@ -173,8 +152,20 @@ export function App() {
             path="/profile"
             element={
               <>
-                <PageHead title="Profile" lead="Your body facts. Changing these recalculates every entry you have logged. Goals live on phases." />
-                <Onboarding existing={profile} />
+                <PageHead
+                  title="Profile"
+                  lead="You, your body, and the phase you are training in."
+                />
+                <ProfileScreen />
+              </>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <>
+                <PageHead title="Settings" lead="Units, appearance and your password." />
+                <Settings />
               </>
             }
           />

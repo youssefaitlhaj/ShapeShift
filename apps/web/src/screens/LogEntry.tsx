@@ -16,7 +16,7 @@ import {
   massLabel,
   todayIso,
 } from "../lib/format.js";
-import type { Entry, Phase, Profile } from "../storage/types.js";
+import type { Entry, Phase, ReadyProfile } from "../storage/types.js";
 
 type Draft = Record<string, string>;
 
@@ -44,7 +44,7 @@ function num(draft: Draft, key: string): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
-export function LogEntry({ profile }: { profile: Profile }) {
+export function LogEntry({ profile }: { profile: ReadyProfile }) {
   const { saveEntry, latest, phases, phaseOf } = useData();
   const navigate = useNavigate();
   const units = profile.unitSystem;

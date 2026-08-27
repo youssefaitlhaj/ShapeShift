@@ -11,8 +11,26 @@ export interface Profile {
   sex: Sex;
   /** ISO date, e.g. "1994-06-15". Age is derived per entry, never stored. */
   birthDate: string;
-  heightCm: number;
+  /**
+   * Absent until setup is finished. Registration captures sex and birth date,
+   * so a profile exists before height has been asked for.
+   */
+  heightCm?: number;
   unitSystem: UnitSystem;
+  /** Square avatar as a data URL, resized before upload. */
+  avatar?: string;
+}
+
+/**
+ * A profile with everything the equations need.
+ *
+ * The app gates on this once, at the root, so no screen below carries a branch
+ * for "what if height is missing" -- they take a ReadyProfile and can rely on it.
+ */
+export type ReadyProfile = Profile & { heightCm: number };
+
+export function isReady(profile: Profile | null): profile is ReadyProfile {
+  return profile !== null && typeof profile.heightCm === "number" && profile.heightCm > 0;
 }
 
 /**
