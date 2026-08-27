@@ -44,6 +44,11 @@ function todayIso(): string {
   return iso(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
+type View = "day" | "month" | "year";
+
+/** Years are paged a dozen at a time, matching the month grid's shape. */
+const YEAR_PAGE = 12;
+
 export function DateField({
   id,
   value,
@@ -60,6 +65,7 @@ export function DateField({
   ariaLabel?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<View>("day");
   const rootRef = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
   usePopover(rootRef, open, close);
@@ -74,6 +80,7 @@ export function DateField({
   // Jump the calendar to the selected date whenever it is opened.
   useEffect(() => {
     if (!open) return;
+    setMode("day");
     const base = parse(value) ?? today;
     setView({ year: base.year, month: base.month });
     // `today` is derived per render; only the open/value transition matters.
@@ -87,13 +94,19 @@ export function DateField({
     return false;
   }
 
-  function shiftMonth(delta: number) {
-    setView(({ year, month }) => {
-      const next = month + delta;
-      if (next < 0) return { year: year - 1, month: 11 };
-      if (next > 11) return { year: year + 1, month: 0 };
-      return { year, month: next };
-    });
+  function step(delta: number) {
+    if (mode === "day") {
+      setView(({ year, month }) => {
+        const next = month + delta;
+        if (next < 0) return { year: year - 1, month: 11 };
+        if (next > 11) return { year: year + 1, month: 0 };
+        return { year, month: next };
+      });
+    } else if (mode === "month") {
+      setView((v) => ({ ...v, year: v.year + delta }));
+    } else {
+      setView((v) => ({ ...v, year: v.year + delta * YEAR_PAGE }));
+    }
   }
 
   /*
@@ -104,7 +117,9 @@ export function DateField({
    */
   const maxYear = max === undefined ? today.year : parse(max)!.year;
   const minYear = min === undefined ? maxYear - 120 : parse(min)!.year;
-  const years = Array.from({ length: maxYear - minYear + 1 }, (_, i) => maxYear - i);
+  
+  // The visible dozen, aligned so the year in view always appears on its page.
+  const yearPageStart = view.year - ((view.year - minYear) % YEAR_PAGE);
 
   const total = daysInMonth(view.year, view.month);
   const blanks = leadingBlanks(view.year, view.month);
@@ -136,54 +151,39 @@ export function DateField({
             <button
               type="button"
               className="calendar-nav"
-              onClick={() => shiftMonth(-1)}
-              aria-label="Previous month"
+              onClick={() => step(-1)}
+              aria-label={mode === "day" ? "Previous month" : mode === "month" ? "Previous year" : "Earlier years"}
             >
               <Arrow dir="left" />
             </button>
 
             {/*
-             * Month and year are chosen directly rather than only stepped.
-             * Reaching a birth date by clicking "previous month" is hundreds of
-             * clicks; the arrows stay for nudging between adjacent months.
+             * The title is the control. Tapping it zooms out -- days to months,
+             * months to years -- which is how you reach 1994 in three taps
+             * instead of scrolling a list of a hundred and twenty options.
              */}
-            <span className="calendar-pickers">
-              <select
-                className="calendar-select"
-                aria-label="Month"
-                value={view.month}
-                onChange={(e) => setView((v) => ({ ...v, month: Number(e.target.value) }))}
-              >
-                {MONTHS.map((name, index) => (
-                  <option key={name} value={index}>
-                    {name.slice(0, 3)}
-                  </option>
-                ))}
-              </select>
-              <select
-                className="calendar-select"
-                aria-label="Year"
-                value={view.year}
-                onChange={(e) => setView((v) => ({ ...v, year: Number(e.target.value) }))}
-              >
-                {years.map((year) => (
-                  <option key={year} value={year}>
-                    {year}
-                  </option>
-                ))}
-              </select>
-            </span>
+            <button
+              type="button"
+              className="calendar-title"
+              onClick={() => setMode(mode === "day" ? "month" : mode === "month" ? "year" : "day")}
+              aria-label={mode === "day" ? "Choose a month" : mode === "month" ? "Choose a year" : "Back to days"}
+            >
+              {mode === "day" && `${MONTHS[view.month]} ${view.year}`}
+              {mode === "month" && view.year}
+              {mode === "year" && `${yearPageStart} – ${yearPageStart + YEAR_PAGE - 1}`}
+            </button>
 
             <button
               type="button"
               className="calendar-nav"
-              onClick={() => shiftMonth(1)}
-              aria-label="Next month"
+              onClick={() => step(1)}
+              aria-label={mode === "day" ? "Next month" : mode === "month" ? "Next year" : "Later years"}
             >
               <Arrow dir="right" />
             </button>
           </div>
 
+          {mode === "day" && (
           <div className="calendar-grid" role="grid">
             {WEEKDAYS.map((day) => (
               <span key={day} className="calendar-weekday" role="columnheader" aria-hidden="true">
@@ -216,6 +216,46 @@ export function DateField({
               );
             })}
           </div>
+          )}
+
+          {mode === "month" && (
+            <div className="calendar-cells">
+              {MONTHS.map((name, index) => (
+                <button
+                  key={name}
+                  type="button"
+                  className="calendar-cell"
+                  data-selected={selected?.year === view.year && selected.month === index}
+                  onClick={() => {
+                    setView((v) => ({ ...v, month: index }));
+                    setMode("day");
+                  }}
+                >
+                  {name.slice(0, 3)}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {mode === "year" && (
+            <div className="calendar-cells">
+              {Array.from({ length: YEAR_PAGE }, (_, i) => yearPageStart + i).map((year) => (
+                <button
+                  key={year}
+                  type="button"
+                  className="calendar-cell"
+                  disabled={year > maxYear || year < minYear}
+                  data-selected={selected?.year === year}
+                  onClick={() => {
+                    setView((v) => ({ ...v, year }));
+                    setMode("month");
+                  }}
+                >
+                  {year}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

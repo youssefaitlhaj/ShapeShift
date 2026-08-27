@@ -5,6 +5,21 @@
  * decided in exactly one place.
  */
 
+/**
+ * Where the API lives.
+ *
+ * Defaults to a same-origin /api, which is what the dev server proxies and what
+ * a production deployment should rewrite. It exists as an override because that
+ * proxy is a *dev server* feature: `vite build` emits static files with no /api
+ * route at all, so a frontend deployed on its own answers /api with its host's
+ * 404 page rather than with JSON.
+ *
+ * Prefer keeping the API same-origin behind a rewrite. Pointing this at another
+ * origin means the session cookie has to relax to SameSite=None, giving up the
+ * CSRF protection that SameSite=Strict provides.
+ */
+const API_BASE = import.meta.env["VITE_API_BASE"] ?? "/api";
+
 export class ApiError extends Error {
   readonly status: number;
 
@@ -56,7 +71,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
 
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, {
+    response = await fetch(`${API_BASE}${path}`, {
       ...init,
       // Without this the session cookie is neither sent nor stored, and every
       // request looks anonymous.

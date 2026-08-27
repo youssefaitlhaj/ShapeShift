@@ -519,6 +519,24 @@ textarea {
   min-height: 68px;
 }
 
+/*
+ * Autofill.
+ *
+ * Safari and Chrome paint a hard-coded pale yellow behind an autofilled field,
+ * which is why the email box looked like a different control from the ones
+ * either side of it. The colour cannot be set directly, but an inset shadow
+ * covers it, and text-fill-color restores the ink.
+ */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--ink);
+  -webkit-box-shadow: 0 0 0 100px var(--card-sunk) inset;
+  caret-color: var(--ink);
+  /* The shadow is repainted on a transition; an absurd delay pins it in place. */
+  transition: background-color 100000s ease-in-out 0s;
+}
+
 input:focus,
 select:focus,
 textarea:focus {
@@ -533,16 +551,30 @@ fieldset {
   margin: 0;
 }
 
+/*
+ * A row of fields that fills its container.
+ *
+ * Equal fractions, so two fields side by side span the same width as a
+ * full-width field above or below them and the form reads as one column of
+ * aligned edges.
+ */
 .field-row {
   display: grid;
   gap: 14px;
-  /*
-   * Columns are capped rather than stretched. With `1fr` a row holding two
-   * fields made each one half the card wide, while the eight-field Shape row
-   * squeezed to a sixth -- so the weight box looked three times the size of an
-   * arm measurement for no reason. A fixed ceiling keeps every input the same
-   * size no matter how many share a row.
-   */
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+/*
+ * A grid of many similar fields, sized rather than stretched.
+ *
+ * Used where a form is mostly measurements of the same kind. Filling the width
+ * here would make a two-field row three times the size of an eight-field one,
+ * so columns are capped and every input stays identical regardless of how many
+ * share a row.
+ */
+.field-grid {
+  display: grid;
+  gap: 14px;
   grid-template-columns: repeat(auto-fit, minmax(150px, 200px));
   justify-content: start;
 }
@@ -1043,11 +1075,57 @@ th {
 }
 
 .calendar-title {
+  flex: 1;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
   font-family: var(--mono);
   font-size: 12px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--ink);
+  cursor: pointer;
+}
+
+.calendar-title:hover {
+  border-color: var(--rule-strong);
+  color: var(--brand);
+}
+
+/* Month and year grids: three across, matching the day grid's density. */
+.calendar-cells {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.calendar-cell {
+  padding: 11px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.calendar-cell:hover:not(:disabled) {
+  background: var(--card-sunk);
+  color: var(--ink);
+}
+
+.calendar-cell:disabled {
+  color: var(--rule-strong);
+  cursor: not-allowed;
+}
+
+.calendar-cell[data-selected="true"] {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--brand-ink);
 }
 
 .calendar-nav {
@@ -1362,21 +1440,7 @@ th {
 }
 
 /* ---- Calendar month/year pickers ------------------------------------------- */
-.calendar-pickers {
-  display: inline-flex;
-  gap: 5px;
-}
 
-.calendar-select {
-  width: auto;
-  padding: 4px 6px;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  border-radius: 6px;
-  border: 1px solid var(--rule);
-  background: var(--card-sunk);
-  color: var(--ink);
-}
 
 /* ---- Logo ------------------------------------------------------------------
  * Presented as a struck-metal chip on its own ground rather than knocked out:
@@ -1408,5 +1472,18 @@ th {
 
   .nav-menu {
     display: block;
+  }
+}
+
+/* ---- Responsive: forms go to one column ------------------------------------
+ * The capped column width keeps inputs a consistent size on a wide screen, but
+ * on a phone it left a two-up row (sex and birth date) at 200px each while a
+ * full-width field beside it ran the whole way across — two different widths in
+ * the same form. Below this width every field is simply full width.
+ */
+@media (max-width: 560px) {
+  .field-row,
+  .field-grid {
+    grid-template-columns: 1fr;
   }
 }

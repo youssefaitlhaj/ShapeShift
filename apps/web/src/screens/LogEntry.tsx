@@ -114,7 +114,7 @@ export function LogEntry({ profile }: { profile: ReadyProfile }) {
   return (
     <form className="stack" onSubmit={onSubmit}>
       <div className="card stack" style={{ gap: 16 }}>
-        <div className="field-row">
+        <div className="field-grid">
           <div className="field">
             <label htmlFor="date">Date</label>
             <DateField
@@ -156,7 +156,7 @@ export function LogEntry({ profile }: { profile: ReadyProfile }) {
             show weight and BMI.
           </p>
         </div>
-        <div className="field-row">
+        <div className="field-grid">
           {COMPOSITION.filter(([key]) => key !== "hipCm" || needsHip).map(([key, name, site]) => (
             <div className="field" key={key as string}>
               <label htmlFor={key as string}>
@@ -185,7 +185,7 @@ export function LogEntry({ profile }: { profile: ReadyProfile }) {
             same spot each time.
           </p>
         </div>
-        <div className="field-row">
+        <div className="field-grid">
           {SHAPE.map(([key, name, site]) => (
             <div className="field" key={key as string}>
               <label htmlFor={key as string}>

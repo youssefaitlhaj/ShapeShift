@@ -124,6 +124,36 @@ and birth date already on the server. Ids that are not UUIDs are re-keyed on the
 safe precisely because phase membership is derived from dates — no row references another row.
 The theme preference is neither imported nor deleted.
 
+## Deploying
+
+The web app builds to static files. **The `/api` proxy is a Vite dev-server
+feature and does not exist in that build** — so a frontend deployed on its own
+answers `/api/*` with its host's 404 page rather than with JSON. That is what
+produces `The page could not be found … NOT_FOUND` at sign-in on a deployed
+build.
+
+Making it work needs the API deployed too, plus a database. Two ways to point
+the frontend at it:
+
+1. **Same-origin rewrite (preferred).** Add a rewrite from `/api/:path*` to the
+   API host in `vercel.json`. The browser still sees one origin, so the session
+   cookie stays `SameSite=Strict`.
+2. **`VITE_API_BASE`.** Set it at build time to the API's URL. This makes the
+   requests cross-origin, so the API must send CORS headers and the cookie has
+   to relax to `SameSite=None` — a weaker CSRF posture. Use it only if a rewrite
+   is not possible.
+
+### Testing on a phone without deploying
+
+The dev server already listens on all interfaces, so a device on the same
+network can use it directly — API proxy included:
+
+```
+http://<your-machine-lan-ip>:5273
+```
+
+Find the address with `ipconfig getifaddr en0` on macOS.
+
 ## Ports
 
 Defaults are 5173 (web), 3000 (api), 5432 (postgres). If one is already taken on your machine,
