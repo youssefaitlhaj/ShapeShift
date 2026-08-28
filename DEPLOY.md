@@ -58,6 +58,38 @@ Connection string**, with a mode selector.
 > Keep these strings out of chat and out of git — they contain your database
 > password. Paste them straight into the host's environment variable settings.
 
+### The username must include the project ref
+
+Both pooler strings use a **project-qualified username**, not plain `postgres`:
+
+```
+postgresql://postgres.abcdefghijklm:PASSWORD@aws-1-eu-west-1.pooler.supabase.com:5432/postgres
+             ^^^^^^^^^^^^^^^^^^^^^
+```
+
+That suffix is how the pooler decides which project a connection belongs to.
+Using bare `postgres` — which is what the *direct* connection string uses —
+fails with:
+
+```
+P1000: Authentication failed against database server,
+the provided database credentials for `postgres` are not valid
+```
+
+The host being a `pooler.supabase.com` address while the user is plain
+`postgres` is the signature of this mistake: a direct-connection string with the
+host swapped, rather than the pooler string copied whole.
+
+Copy each string from Supabase in full rather than editing one into the other,
+and replace only the `[YOUR-PASSWORD]` placeholder.
+
+### If the password contains punctuation
+
+A connection string is a URL, so `@ : / ? # &` in a password must be
+percent-encoded (`@` becomes `%40`, and so on) or the string parses wrongly.
+Resetting the password to something alphanumeric under **Database → Settings**
+avoids the problem entirely.
+
 ---
 
 ## 2. Deploy the API
