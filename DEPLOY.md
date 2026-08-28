@@ -62,8 +62,22 @@ Connection string**, with a mode selector.
 
 ## 2. Deploy the API
 
-The API ships as a Dockerfile, so any host that accepts one will do. Point the
-host at this repository with:
+### The quick way: Render Blueprint
+
+This repo includes `render.yaml`, so Render can configure the service itself:
+
+1. Render dashboard → **New → Blueprint**
+2. Pick this repository
+3. Render reads `render.yaml` and shows the service
+4. It prompts for `DATABASE_URL` and `DIRECT_URL` — paste the two Supabase
+   strings from step 1
+5. **Apply**
+
+Nothing else to fill in. Skip to step 3 once `/health` responds.
+
+### Or configure it by hand
+
+Any host that accepts a Dockerfile will do. Point it at this repository with:
 
 | Setting | Value |
 |---|---|

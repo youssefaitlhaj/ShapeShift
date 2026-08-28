@@ -1,0 +1,37 @@
+# Render Blueprint for the ShapeShift API.
+#
+# Deploy with: Render dashboard -> New -> Blueprint -> pick this repository.
+# Render reads this file and configures the service, so there is nothing to fill
+# in by hand except the two database URLs, which it will prompt for.
+services:
+  - type: web
+    name: shapeshift-api
+    runtime: docker
+
+    # The build context is the repository root, not apps/api. The Dockerfile
+    # copies the pnpm workspace and lockfile from the root, so building from
+    # inside apps/api cannot resolve the workspace.
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+
+    plan: free
+    region: frankfurt
+
+    # Render probes this before sending traffic. The API answers it without
+    # touching the database, so a probe cannot be blocked by a cold connection.
+    healthCheckPath: /health
+
+    envVars:
+      # sync: false means "ask me, and keep it out of the repo". Both are
+      # Supabase connection strings and contain the database password, so they
+      # must never be committed.
+      #
+      #   DATABASE_URL -> transaction pooler, port 6543 (runtime queries)
+      #   DIRECT_URL   -> session pooler,     port 5432 (migrations)
+      #
+      # Migrations must not go through the transaction pooler: Prisma's migrate
+      # engine needs session state that transaction mode does not carry.
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
