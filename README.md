@@ -134,6 +134,9 @@ The theme preference is neither imported nor deleted.
 
 ## Deploying
 
+> **[DEPLOY.md](DEPLOY.md)** has the step-by-step version, including the
+> Dockerfile the API ships with.
+
 The web app builds to static files. **The `/api` proxy is a Vite dev-server
 feature and does not exist in that build** — so a frontend deployed on its own
 answers `/api/*` with its host's 404 page rather than with JSON. That is what

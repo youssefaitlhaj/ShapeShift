@@ -24,7 +24,12 @@ import {
 
 const IS_PROD = process.env["NODE_ENV"] === "production";
 
-const app = Fastify({ logger: { level: IS_PROD ? "info" : "warn" } });
+const app = Fastify({
+  logger: { level: IS_PROD ? "info" : "warn" },
+  // Hosting platforms terminate TLS in front of the app, so without this the
+  // server sees plain HTTP and logs the proxy's address as the client's.
+  trustProxy: IS_PROD,
+});
 
 await app.register(cookie);
 
