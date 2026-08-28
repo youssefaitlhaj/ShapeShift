@@ -13,6 +13,9 @@ sources, and the three transcription traps this project deliberately avoids.
 
 ## Getting started on a new machine
 
+> Setting this up on a different computer? **[SETUP.md](SETUP.md)** is the full
+> step-by-step guide, including troubleshooting.
+
 The only thing you need installed is **Docker**. No Node, no pnpm, no Postgres, no Claude Code on
 the host.
 
