@@ -30,6 +30,10 @@ services:
       - command-history:/commandhistory
     environment:
       DATABASE_URL: postgresql://shapeshift:shapeshift@db:5432/shapeshift
+      # Prisma needs a non-pooled connection for migrations. Locally there is no
+      # pooler, so this is the same database -- it exists so the schema's
+      # directUrl resolves in every environment.
+      DIRECT_URL: postgresql://shapeshift:shapeshift@db:5432/shapeshift
       # Vite must listen on all interfaces to be reachable from the host.
       HOST: 0.0.0.0
     ports:

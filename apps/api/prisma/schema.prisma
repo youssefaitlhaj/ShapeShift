@@ -4,7 +4,18 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+
+  /// Runtime queries. On Supabase this is the pooled connection.
+  url = env("DATABASE_URL")
+
+  /// Migrations only.
+  ///
+  /// Prisma's migration engine takes advisory locks and uses session state that
+  /// a transaction-mode pooler does not carry, so `migrate deploy` must reach
+  /// the database directly. Set this to Supabase's direct connection string.
+  /// Locally both point at the same Postgres, which is why docker-compose sets
+  /// them to the same value.
+  directUrl = env("DIRECT_URL")
 }
 
 model User {

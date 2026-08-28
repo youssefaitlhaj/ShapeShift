@@ -24,15 +24,39 @@ migrations on start, and has been tested against a real Postgres.
 
 ## 1. Create a Postgres database
 
-Any managed Postgres works — Railway, Render, Neon, Supabase, Fly.io. Pick one,
-create a database, and copy its **connection string**. It looks like:
+Any managed Postgres works. Neon and Supabase both have genuinely free tiers
+with no credit card.
 
-```
-postgresql://user:password@host:5432/dbname
-```
+**Supabase gives you a database only.** It cannot run this API — that still
+needs a container host (step 2). Its GitHub integration manages Supabase's own
+migration format; this project uses Prisma migrations, so that integration does
+nothing here and can be ignored.
 
-Neon and Supabase have free tiers and are the least work if you only want this
-running.
+### Which Supabase connection string to use
+
+Supabase offers three, and the choice matters because Prisma needs different
+things at runtime and at migration time:
+
+| Supabase gives you | Port | Use it for |
+|---|---|---|
+| **Transaction pooler** | 6543 | `DATABASE_URL` — the app's queries |
+| **Session pooler** | 5432 | `DIRECT_URL` — migrations |
+| Direct connection | 5432 | `DIRECT_URL`, **only if your host has IPv6** |
+
+Prisma's migration engine takes advisory locks and relies on session state that
+a *transaction*-mode pooler does not carry, so migrations must not go through
+port 6543. That is why the schema declares both `url` and `directUrl`.
+
+The direct connection is **IPv6-only** on the free tier. Render and most hosts
+are IPv4, so use the **session pooler** for `DIRECT_URL` — it is the supported
+IPv4 alternative to a direct connection. If you see a network or "can't reach
+database" error during migration, this is almost certainly why.
+
+Both strings are on the same page in Supabase: **Project Settings → Database →
+Connection string**, with a mode selector.
+
+> Keep these strings out of chat and out of git — they contain your database
+> password. Paste them straight into the host's environment variable settings.
 
 ---
 
@@ -51,13 +75,17 @@ host at this repository with:
 The build context matters: the Dockerfile copies the pnpm workspace and lockfile
 from the root, so building from inside `apps/api` will fail.
 
-Set one environment variable:
+Set two environment variables:
 
 | Variable | Value |
 |---|---|
-| `DATABASE_URL` | the connection string from step 1 |
+| `DATABASE_URL` | transaction pooler string (port 6543) |
+| `DIRECT_URL` | session pooler string (port 5432) |
 
 `NODE_ENV=production` and `PORT=3000` are already set inside the image.
+
+If you are not on Supabase, set both to the same connection string — that is
+what the local Docker setup does, since there is no pooler in front of it.
 
 **Migrations run automatically at container start**, so there is no separate
 migration step. Deploying a new version applies any new migrations before the
