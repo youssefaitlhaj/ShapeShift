@@ -132,31 +132,21 @@ answers `/api/*` with its host's 404 page rather than with JSON. That is what
 produces `The page could not be found … NOT_FOUND` at sign-in on a deployed
 build.
 
+There is deliberately **no `vercel.json`** in this repo. The hosting provider's
+own project settings drive the build, and adding a config file on top of a
+working dashboard configuration silently overrode it and broke the deploy. Add
+one only if the dashboard cannot express what you need.
+
 Making it work needs the API deployed too, plus a database. Two ways to point
 the frontend at it:
 
 1. **Same-origin rewrite (preferred).** Add a rewrite from `/api/:path*` to the
-   API host in `vercel.json`. The browser still sees one origin, so the session
-   cookie stays `SameSite=Strict`.
+   API host in your host's settings. The browser still sees one origin, so the
+   session cookie stays `SameSite=Strict`.
 2. **`VITE_API_BASE`.** Set it at build time to the API's URL. This makes the
    requests cross-origin, so the API must send CORS headers and the cookie has
    to relax to `SameSite=None` — a weaker CSRF posture. Use it only if a rewrite
    is not possible.
-
-### What `vercel.json` does
-
-`vercel.json` is strict JSON validated against a schema — it accepts **no
-comments**, not even the `"//"` key convention, and rejects any unrecognised
-property inside a `rewrites` entry. So the reasoning lives here instead:
-
-- **`installCommand`** filters to `@shapeshift/web...` (the trailing `...` means
-  "and its dependencies"). That installs the web app and `packages/core` while
-  skipping `apps/api`, whose Prisma postinstall downloads database engine
-  binaries the static build has no use for.
-- **The single rewrite is an SPA fallback.** Without it, refreshing on
-  `/settings` or `/progress` returns a 404, because no such file exists in the
-  build output. The pattern excludes `/api/` so that path is never swallowed by
-  `index.html` — leaving it free for an API rewrite when there is one to add.
 
 ### Testing on a phone without deploying
 
