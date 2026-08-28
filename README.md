@@ -20,11 +20,14 @@ the host.
 git clone <your-remote> ShapeShift
 cd ShapeShift
 docker compose up -d          # builds the image, starts the dev container + Postgres
-docker compose exec dev bash  # you are now in the workspace
-pnpm install
-pnpm db:migrate               # creates the database tables
+docker compose exec dev bash  # you are now inside the workspace
+pnpm setup                    # installs dependencies and creates the database tables
 pnpm dev                      # starts the API and the web app together
 ```
+
+Nothing is installed on the host. Node, pnpm, Postgres 17, git and Claude Code
+all live in the container, so the only requirement is Docker — on macOS, Linux
+or Windows alike.
 
 Then open **http://localhost:5173** (or whatever `WEB_PORT` you set — see [Ports](#ports)).
 
@@ -72,8 +75,10 @@ Run these **inside** the container (`docker compose exec dev bash`):
 
 | Command | What it does |
 |---|---|
+| `pnpm setup` | First run: install dependencies and apply migrations |
 | `pnpm dev` | Start the API and web app together |
 | `pnpm db:migrate` | Apply database migrations |
+| `pnpm db:migrate:new` | Author a new migration (needs an interactive shell) |
 | `pnpm install` | Install all workspace dependencies |
 | `pnpm test` | Run every package's tests (109) |
 | `pnpm --filter @shapeshift/core test` | Core engine tests (97) |

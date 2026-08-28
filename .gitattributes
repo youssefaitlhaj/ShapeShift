@@ -1,0 +1,12 @@
+# Everything in this repo is read by a Linux container, so line endings must be
+# LF regardless of which OS checked the files out. Without this, a Windows clone
+# with core.autocrlf=true rewrites the Dockerfile and shell scripts with CRLF,
+# and bash inside the container fails on the stray carriage returns.
+* text=auto eol=lf
+
+# Binary assets must never be line-ending converted.
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.webp binary
+*.ico  binary
