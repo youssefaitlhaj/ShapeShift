@@ -34,4 +34,11 @@ USER node
 # Migrations run at start rather than at build: the database is not reachable
 # while the image is being built, and a fresh deploy must not serve traffic
 # against a schema that has not been applied yet.
-CMD ["sh", "-c", "pnpm --filter @shapeshift/api exec prisma migrate deploy && node --experimental-strip-types apps/api/src/server.ts"]
+#
+# The binaries are invoked directly rather than through `pnpm exec`. Before
+# running anything, pnpm verifies that node_modules matches the lockfile -- and
+# because this image installs a deliberately partial tree (`--filter
+# @shapeshift/api...`, no web app), that check decides the workspace is stale
+# and tries to run `pnpm install` at container start. In a read-only, offline
+# runtime that fails, and the container exits before the server ever starts.
+CMD ["sh", "-c", "apps/api/node_modules/.bin/prisma migrate deploy --schema apps/api/prisma/schema.prisma && node --experimental-strip-types apps/api/src/server.ts"]
