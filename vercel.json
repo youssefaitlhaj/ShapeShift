@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://shapeshift-api-byr2.onrender.com/:path*"
+    }
+  ]
+}
