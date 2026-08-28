@@ -144,8 +144,13 @@ To check it worked, open `https://your-api-host/health` — it should return
 
 ## 3. Point Vercel at the API
 
-Create a file called `vercel.json` in the repository root containing **only**
-this:
+Create `vercel.json` **inside the project's Root Directory** — for this project
+that is `apps/web/`, not the repository root. Vercel reads the file relative to
+the Root Directory configured in Project Settings, so a file at the repo root is
+silently ignored and the rewrite never applies. Check
+**Settings → Build and Deployment → Root Directory** if in doubt.
+
+It should contain **only** this:
 
 ```json
 {
