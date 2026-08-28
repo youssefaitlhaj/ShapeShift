@@ -58,6 +58,37 @@ export function ProfileScreen() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [savingAvatar, setSavingAvatar] = useState(false);
+
+  /**
+   * Saves the picture on its own, the moment it is chosen.
+   *
+   * Choosing a file reads as an action that has happened, so leaving it staged
+   * until the Save button meant an upload silently vanished on refresh. It
+   * merges onto the *stored* profile rather than the form's current values, so
+   * saving a picture never commits half-finished edits to the fields around it.
+   */
+  async function changeAvatar(next: string | undefined) {
+    setAvatar(next);
+    setError(null);
+    if (profile === null) return;
+
+    const merged = { ...profile };
+    if (next === undefined) delete merged.avatar;
+    else merged.avatar = next;
+
+    setSavingAvatar(true);
+    try {
+      await saveProfile(merged);
+    } catch (e) {
+      // Put the preview back to what is actually stored, so the picture on
+      // screen never claims to be saved when it is not.
+      setAvatar(profile.avatar);
+      setError(e instanceof Error ? e.message : "Couldn't save the picture.");
+    } finally {
+      setSavingAvatar(false);
+    }
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -123,9 +154,10 @@ export function ProfileScreen() {
     <form className="stack" onSubmit={onSubmit} style={{ maxWidth: 620 }}>
       <div className="card stack" style={{ gap: 16 }}>
         <AvatarPicker
-          hasAvatar={avatar !== undefined}
-          onPick={setAvatar}
-          onClear={() => setAvatar(undefined)}
+          src={avatar}
+          saving={savingAvatar}
+          onPick={(dataUrl) => void changeAvatar(dataUrl)}
+          onClear={() => void changeAvatar(undefined)}
         />
 
         <div className="field-row">

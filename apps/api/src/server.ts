@@ -1,7 +1,7 @@
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
-import { ZodError } from "zod";
+import { ZodError, type z } from "zod";
 import {
   SESSION_COOKIE,
   createSessionToken,
@@ -53,9 +53,16 @@ type Nulled<T> = {
   [K in keyof T]-?: undefined extends T[K] ? Exclude<T[K], undefined> | null : T[K];
 };
 
-function withNulls<T extends Record<string, unknown>>(data: T): Nulled<T> {
+function withNulls<Shape extends z.ZodRawShape, T extends Record<string, unknown>>(
+  schema: z.ZodObject<Shape>,
+  data: T,
+): Nulled<T> {
   const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(data)) out[key] = value ?? null;
+  // Keys come from the SCHEMA, not the parsed object. Zod drops absent optional
+  // keys entirely, so iterating the parsed body skipped them -- and a removed
+  // avatar or a cleared measurement never reached the database at all, leaving
+  // the old value while the UI showed it gone.
+  for (const key of Object.keys(schema.shape)) out[key] = data[key] ?? null;
   return out as Nulled<T>;
 }
 
@@ -272,8 +279,8 @@ app.put("/profile", async (request, reply) => {
   const data = profileSchema.parse(request.body);
   await prisma.profile.upsert({
     where: { userId },
-    create: { userId, ...withNulls(data) },
-    update: withNulls(data),
+    create: { userId, ...withNulls(profileSchema, data) },
+    update: withNulls(profileSchema, data),
   });
   return data;
 });
@@ -315,9 +322,9 @@ app.put("/phases/:id", async (request, reply) => {
   }
 
   if (existing === null) {
-    await prisma.phase.create({ data: { ...withNulls(phase), userId } });
+    await prisma.phase.create({ data: { ...withNulls(phaseSchema, phase), userId } });
   } else {
-    await prisma.phase.update({ where: { id: phase.id }, data: withNulls(phase) });
+    await prisma.phase.update({ where: { id: phase.id }, data: withNulls(phaseSchema, phase) });
   }
   return phase;
 });
@@ -400,9 +407,9 @@ app.put("/entries/:id", async (request, reply) => {
   }
 
   if (existing === null) {
-    await prisma.entry.create({ data: { ...withNulls(entry), userId } });
+    await prisma.entry.create({ data: { ...withNulls(entrySchema, entry), userId } });
   } else {
-    await prisma.entry.update({ where: { id: entry.id }, data: withNulls(entry) });
+    await prisma.entry.update({ where: { id: entry.id }, data: withNulls(entrySchema, entry) });
   }
   return entry;
 });

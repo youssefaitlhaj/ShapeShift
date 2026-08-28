@@ -1,5 +1,4 @@
 import { type ChangeEvent, useRef, useState } from "react";
-import { Avatar } from "./AccountMenu.js";
 
 /** Square side of the stored image, in pixels. */
 const SIZE = 256;
@@ -33,13 +32,23 @@ async function toAvatarDataUrl(file: File): Promise<string> {
 }
 
 export function AvatarPicker({
+  src,
   onPick,
   onClear,
-  hasAvatar,
+  saving,
 }: {
+  /**
+   * What to show right now — the picked image, not the saved one.
+   *
+   * This used to render the shared <Avatar>, which reads the *stored* profile
+   * from context, so the preview never changed until the page reloaded. Taking
+   * the value as a prop is what makes a new picture appear the moment it is
+   * chosen.
+   */
+  src: string | undefined;
   onPick: (dataUrl: string) => void;
   onClear: () => void;
-  hasAvatar: boolean;
+  saving?: boolean | undefined;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -75,19 +84,31 @@ export function AvatarPicker({
     <div className="field">
       <span className="legend">Profile picture</span>
       <div className="row" style={{ gap: 14 }}>
-        <Avatar size={64} />
+        {src === undefined ? (
+          <span className="avatar avatar-initials" style={{ width: 64, height: 64 }} aria-hidden="true">
+            —
+          </span>
+        ) : (
+          <img className="avatar" style={{ width: 64, height: 64 }} src={src} alt="Your profile picture" />
+        )}
         <div className="row" style={{ gap: 8 }}>
           <button
             className="btn"
             data-variant="quiet"
             type="button"
             onClick={() => inputRef.current?.click()}
-            disabled={busy}
+            disabled={busy === true || saving === true}
           >
-            {busy ? "Working…" : hasAvatar ? "Change" : "Upload"}
+            {busy ? "Reading…" : saving === true ? "Saving…" : src !== undefined ? "Change" : "Upload"}
           </button>
-          {hasAvatar && (
-            <button className="btn" data-variant="quiet" type="button" onClick={onClear}>
+          {src !== undefined && (
+            <button
+              className="btn"
+              data-variant="quiet"
+              type="button"
+              onClick={onClear}
+              disabled={saving === true}
+            >
               Remove
             </button>
           )}
@@ -101,7 +122,8 @@ export function AvatarPicker({
         hidden
       />
       <span className="hint">
-        Cropped square and scaled to {SIZE}px. Stored with your account, visible only to you.
+        Cropped square and scaled to {SIZE}px, and saved as soon as you choose it. Stored with your
+        account, visible only to you.
       </span>
       {error !== null && (
         <p className="notice" data-tone="error" role="alert">

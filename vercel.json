@@ -1,13 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "pnpm install --frozen-lockfile --filter @shapeshift/web...",
   "buildCommand": "pnpm --filter @shapeshift/web build",
   "outputDirectory": "apps/web/dist",
-  "installCommand": "pnpm install --frozen-lockfile",
   "rewrites": [
-    {
-      "//": "SPA fallback. Without it, refreshing on /settings or /progress returns a 404 because no such file exists in the build output. The api/ path is excluded so it is never swallowed by index.html -- see README for wiring the API up.",
-      "source": "/((?!api/).*)",
-      "destination": "/index.html"
-    }
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }

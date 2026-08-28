@@ -143,6 +143,21 @@ the frontend at it:
    to relax to `SameSite=None` — a weaker CSRF posture. Use it only if a rewrite
    is not possible.
 
+### What `vercel.json` does
+
+`vercel.json` is strict JSON validated against a schema — it accepts **no
+comments**, not even the `"//"` key convention, and rejects any unrecognised
+property inside a `rewrites` entry. So the reasoning lives here instead:
+
+- **`installCommand`** filters to `@shapeshift/web...` (the trailing `...` means
+  "and its dependencies"). That installs the web app and `packages/core` while
+  skipping `apps/api`, whose Prisma postinstall downloads database engine
+  binaries the static build has no use for.
+- **The single rewrite is an SPA fallback.** Without it, refreshing on
+  `/settings` or `/progress` returns a 404, because no such file exists in the
+  build output. The pattern excludes `/api/` so that path is never swallowed by
+  `index.html` — leaving it free for an API rewrite when there is one to add.
+
 ### Testing on a phone without deploying
 
 The dev server already listens on all interfaces, so a device on the same
