@@ -7,6 +7,7 @@ import {
 } from "../components/MeasurementHint.js";
 import { useData } from "../data.js";
 import { derive } from "../lib/derive.js";
+import { ActionMessage, useAction } from "../lib/useAction.js";
 import {
   fmt,
   label,
@@ -53,6 +54,7 @@ export function LogEntry({ profile }: { profile: ReadyProfile }) {
   const [draft, setDraft] = useState<Draft>({});
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const save = useAction();
 
   function set(key: string, value: string) {
     setDraft((d) => ({ ...d, [key]: value }));
@@ -101,12 +103,21 @@ export function LogEntry({ profile }: { profile: ReadyProfile }) {
       setError("Enter your weight — everything else is optional.");
       return;
     }
-    await saveEntry({
-      ...candidate,
-      id: crypto.randomUUID(),
-      ...(notes.trim() !== "" ? { notes: notes.trim() } : {}),
-    });
-    navigate("/");
+
+    const ok = await save.run(
+      () =>
+        saveEntry({
+          ...candidate,
+          id: crypto.randomUUID(),
+          ...(notes.trim() !== "" ? { notes: notes.trim() } : {}),
+        }),
+      "Entry saved.",
+    );
+
+    // Confirm first, then leave. Navigating the instant the request resolves
+    // would replace the form before the confirmation could be read, so the
+    // save would feel like it might not have happened.
+    if (ok) window.setTimeout(() => navigate("/"), 900);
   }
 
   const needsHip = profile.sex === "female";
@@ -261,10 +272,11 @@ export function LogEntry({ profile }: { profile: ReadyProfile }) {
           {error}
         </p>
       )}
+      <ActionMessage action={save} />
 
       <div className="row spread">
-        <button className="btn" type="submit">
-          Save entry
+        <button className="btn" type="submit" disabled={save.pending}>
+          {save.pending ? "Saving entry…" : "Save entry"}
         </button>
         {latest !== null && (
           <Link className="btn" data-variant="quiet" to="/">

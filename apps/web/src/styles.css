@@ -1487,3 +1487,11 @@ th {
     grid-template-columns: 1fr;
   }
 }
+
+/* A completed action, as opposed to a failed one. Green would collide with the
+   chart series colours, so success is marked with the brand metal instead --
+   the same accent every other confirmed state in the app uses. */
+.notice[data-tone="success"] {
+  border-left-color: var(--brand);
+  color: var(--ink);
+}

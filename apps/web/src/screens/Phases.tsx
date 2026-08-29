@@ -2,6 +2,7 @@ import { type FormEvent, useState } from "react";
 import type { ActivityLevel, Goal } from "@shapeshift/core";
 import { Select } from "../components/Select.js";
 import { useData } from "../data.js";
+import { ActionMessage, useAction } from "../lib/useAction.js";
 import { canDeletePhase, entriesInPhase, sortPhases } from "../lib/phases.js";
 import { formatDate, todayIso } from "../lib/format.js";
 
@@ -35,6 +36,8 @@ export function Phases() {
   const [goal, setGoal] = useState<Goal>("cut");
   const [activityLevel, setActivityLevel] = useState<ActivityLevel>("moderate");
   const [error, setError] = useState<string | null>(null);
+  const start = useAction();
+  const remove = useAction();
 
   const ordered = sortPhases(phases);
 
@@ -45,24 +48,31 @@ export function Phases() {
       setError("Give the phase a name so you can recognise it on the charts later.");
       return;
     }
-    await startPhase({
-      id: crypto.randomUUID(),
-      name: name.trim(),
-      goal,
-      activityLevel,
-      startedAt: todayIso(),
-    });
-    setName("");
-    setStarting(false);
+
+    const ok = await start.run(
+      () =>
+        startPhase({
+          id: crypto.randomUUID(),
+          name: name.trim(),
+          goal,
+          activityLevel,
+          startedAt: todayIso(),
+        }),
+      `Started “${name.trim()}”. Anything you log from today belongs to it.`,
+    );
+    if (ok) {
+      setName("");
+      setStarting(false);
+    }
   }
 
   async function onDelete(id: string) {
     setError(null);
-    try {
-      await deletePhase(id);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
+    const phase = phases.find((p) => p.id === id);
+    await remove.run(
+      () => deletePhase(id),
+      `Deleted “${phase?.name ?? "phase"}”.`,
+    );
   }
 
   return (
@@ -126,8 +136,9 @@ export function Phases() {
                       data-variant="quiet"
                       type="button"
                       onClick={() => void onDelete(phase.id)}
+                      disabled={remove.pending}
                     >
-                      Delete
+                      {remove.pending ? "Deleting…" : "Delete"}
                     </button>
                   )}
                 </div>
@@ -141,6 +152,8 @@ export function Phases() {
             {error}
           </p>
         )}
+        <ActionMessage action={remove} />
+        <ActionMessage action={start} />
       </section>
 
       {starting && (
@@ -187,8 +200,8 @@ export function Phases() {
           </div>
 
           <div className="row">
-            <button className="btn" type="submit">
-              Start phase
+            <button className="btn" type="submit" disabled={start.pending}>
+              {start.pending ? "Starting phase…" : "Start phase"}
             </button>
             <button
               className="btn"

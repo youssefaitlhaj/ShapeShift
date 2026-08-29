@@ -174,7 +174,7 @@ export function Settings() {
 
         <div className="row">
           <button className="btn" type="submit" disabled={busy}>
-            {busy ? "Changing…" : "Change password"}
+            {busy ? "Changing password…" : "Change password"}
           </button>
         </div>
       </form>

@@ -202,7 +202,13 @@ export function SignIn() {
 
       <div className="row spread">
         <button className="btn" type="submit" disabled={busy}>
-          {busy ? "Working…" : registering ? "Create account" : "Sign in"}
+          {busy
+            ? registering
+              ? "Creating account…"
+              : "Signing in…"
+            : registering
+              ? "Create account"
+              : "Sign in"}
         </button>
         <button
           className="btn"

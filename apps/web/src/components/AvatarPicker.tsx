@@ -99,7 +99,13 @@ export function AvatarPicker({
             onClick={() => inputRef.current?.click()}
             disabled={busy === true || saving === true}
           >
-            {busy ? "Reading…" : saving === true ? "Saving…" : src !== undefined ? "Change" : "Upload"}
+            {busy
+              ? "Resizing…"
+              : saving === true
+                ? "Saving picture…"
+                : src !== undefined
+                  ? "Change"
+                  : "Upload"}
           </button>
           {src !== undefined && (
             <button

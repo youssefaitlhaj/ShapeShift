@@ -115,7 +115,7 @@ export function Onboarding({ profile }: { profile: Profile }) {
 
       <div className="row">
         <button className="btn" type="submit" disabled={busy}>
-          {busy ? "Saving…" : "Start tracking"}
+          {busy ? "Setting up…" : "Start tracking"}
         </button>
       </div>
     </form>

@@ -281,7 +281,7 @@ export function ProfileScreen() {
 
       <div className="row">
         <button className="btn" type="submit" disabled={busy}>
-          {busy ? "Saving…" : "Save profile"}
+          {busy ? "Saving profile…" : "Save profile"}
         </button>
       </div>
     </form>
