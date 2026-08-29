@@ -59,6 +59,12 @@
 
   --r: 10px;
   --gap: 20px;
+
+  /*
+   * The size of a round masthead control. The menu button and the avatar both
+   * read it, so making one bigger for touch can never leave the other behind.
+   */
+  --control: 34px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -238,8 +244,8 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: var(--control);
+  height: var(--control);
   padding: 0;
   border: 1px solid var(--rule-strong);
   border-radius: 8px;
@@ -1321,6 +1327,9 @@ th {
   align-items: center;
   justify-content: center;
   flex: none;
+  /* Callers may override with --avatar-size; the masthead lets CSS decide. */
+  width: var(--avatar-size, var(--control));
+  height: var(--avatar-size, var(--control));
   border-radius: 50%;
   object-fit: cover;
   background: var(--card-sunk);
@@ -1808,6 +1817,11 @@ body {
  * does. Width would get both of those wrong.
  */
 @media (pointer: coarse) {
+  /* Both masthead controls grow together, because they are one token. */
+  :root {
+    --control: 42px;
+  }
+
   /*
    * iOS Safari zooms the entire page when a focused input's text is smaller
    * than 16px. Every tap into a measurement field threw the layout half off
@@ -1828,12 +1842,6 @@ body {
   textarea,
   .select-button {
     min-height: 44px;
-  }
-
-  .nav-toggle,
-  .account-btn {
-    width: 42px;
-    height: 42px;
   }
 
   /* Segmented control: the segments are the targets, so they grow, not the

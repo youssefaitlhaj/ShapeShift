@@ -12,12 +12,20 @@ function initials(first: string | null, last: string | null, email: string): str
   return both !== "" ? both : (email[0] ?? "?").toUpperCase();
 }
 
-export function Avatar({ size = 34 }: { size?: number }) {
+/**
+ * `size` is optional on purpose.
+ *
+ * Left out, the size comes from CSS, which is what lets the masthead avatar
+ * track the menu button it sits beside -- both read the same --control token,
+ * so they cannot drift apart. An inline width would always win over that rule
+ * and pin the avatar to one size on every device.
+ */
+export function Avatar({ size }: { size?: number }) {
   const { user } = useAuth();
   const { profile } = useData();
   if (user === null) return null;
 
-  const style = { width: size, height: size } as const;
+  const style = size === undefined ? undefined : { width: size, height: size };
   if (profile?.avatar !== undefined) {
     return <img className="avatar" style={style} src={profile.avatar} alt="" />;
   }
