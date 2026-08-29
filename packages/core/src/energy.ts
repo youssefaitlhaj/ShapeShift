@@ -1,5 +1,5 @@
 import type { ActivityLevel, BmrEquation, Goal, Sex } from "./types.js";
-import { assertFinite, assertPositive } from "./validate.js";
+import { assertFinite, assertNonNegative, assertPositive } from "./validate.js";
 
 export interface MifflinStJeorInput {
   sex: Sex;
@@ -26,7 +26,7 @@ export function calculateBmrMifflinStJeor({
 }: MifflinStJeorInput): number {
   assertPositive(weightKg, "weightKg");
   assertPositive(heightCm, "heightCm");
-  assertPositive(ageYears, "ageYears");
+  assertNonNegative(ageYears, "ageYears");
   const base = 10 * weightKg + 6.25 * heightCm - 5 * ageYears;
   return sex === "male" ? base + 5 : base - 161;
 }

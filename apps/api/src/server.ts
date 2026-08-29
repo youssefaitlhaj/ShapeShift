@@ -19,6 +19,7 @@ import {
   entrySchema,
   passwordChangeSchema,
   phaseSchema,
+  syncPushSchema,
   profileSchema,
   registerSchema,
 } from "./schemas.ts";
@@ -313,7 +314,8 @@ app.get("/phases", async (request, reply) => {
   const userId = await requireUser(request, reply);
   if (userId === null) return;
   return prisma.phase.findMany({
-    where: { userId },
+    // Tombstones are invisible to every route but /sync.
+    where: { userId, deletedAt: null },
     orderBy: { startedAt: "asc" },
     select: phaseFields,
   });
@@ -337,7 +339,12 @@ app.put("/phases/:id", async (request, reply) => {
   if (existing === null) {
     await prisma.phase.create({ data: { ...withNulls(phaseSchema, phase), userId } });
   } else {
-    await prisma.phase.update({ where: { id: phase.id }, data: withNulls(phaseSchema, phase) });
+    // deletedAt: null revives a tombstoned row. Saving an id that was deleted
+    // is an undelete, not a no-op on an invisible record.
+    await prisma.phase.update({
+      where: { id: phase.id },
+      data: { ...withNulls(phaseSchema, phase), deletedAt: null },
+    });
   }
   return phase;
 });
@@ -348,8 +355,8 @@ app.delete("/phases/:id", async (request, reply) => {
   const { id } = request.params as { id: string };
 
   const [phases, entries] = await Promise.all([
-    prisma.phase.findMany({ where: { userId }, orderBy: { startedAt: "asc" } }),
-    prisma.entry.findMany({ where: { userId }, orderBy: { recordedAt: "asc" } }),
+    prisma.phase.findMany({ where: { userId, deletedAt: null }, orderBy: { startedAt: "asc" } }),
+    prisma.entry.findMany({ where: { userId, deletedAt: null }, orderBy: { recordedAt: "asc" } }),
   ]);
 
   if (!phases.some((p) => p.id === id)) {
@@ -373,7 +380,7 @@ app.delete("/phases/:id", async (request, reply) => {
     return reply.code(409).send({ error: "That phase still has entries in it." });
   }
 
-  await prisma.phase.delete({ where: { id } });
+  await prisma.phase.update({ where: { id }, data: { deletedAt: new Date() } });
   return { ok: true };
 });
 
@@ -401,7 +408,7 @@ app.get("/entries", async (request, reply) => {
   const userId = await requireUser(request, reply);
   if (userId === null) return;
   return prisma.entry.findMany({
-    where: { userId },
+    where: { userId, deletedAt: null },
     orderBy: { recordedAt: "asc" },
     select: entryFields,
   });
@@ -422,7 +429,10 @@ app.put("/entries/:id", async (request, reply) => {
   if (existing === null) {
     await prisma.entry.create({ data: { ...withNulls(entrySchema, entry), userId } });
   } else {
-    await prisma.entry.update({ where: { id: entry.id }, data: withNulls(entrySchema, entry) });
+    await prisma.entry.update({
+      where: { id: entry.id },
+      data: { ...withNulls(entrySchema, entry), deletedAt: null },
+    });
   }
   return entry;
 });
@@ -432,11 +442,88 @@ app.delete("/entries/:id", async (request, reply) => {
   if (userId === null) return;
   const { id } = request.params as { id: string };
 
-  // deleteMany scoped by userId: deleting someone else's entry matches nothing
-  // rather than succeeding.
-  const { count } = await prisma.entry.deleteMany({ where: { id, userId } });
+  // updateMany scoped by userId: deleting someone else's entry matches nothing
+  // rather than succeeding. A soft delete, so a device that was offline when
+  // this happened learns about it on sync instead of pushing its copy back.
+  const { count } = await prisma.entry.updateMany({
+    where: { id, userId, deletedAt: null },
+    data: { deletedAt: new Date() },
+  });
   if (count === 0) return reply.code(404).send({ error: "No such entry." });
   return { ok: true };
+});
+
+/*
+ * The sync surface.
+ *
+ * Two routes rather than reusing the CRUD ones, for two reasons: a merge needs
+ * to see tombstones, which every other read hides; and a device returning from
+ * a week offline would otherwise issue one request per changed record. Both
+ * directions move a whole snapshot in a single round trip.
+ */
+const syncEntryFields = { ...entryFields, updatedAt: true, deletedAt: true } as const;
+const syncPhaseFields = { ...phaseFields, updatedAt: true, deletedAt: true } as const;
+
+async function snapshot(userId: string) {
+  const [profile, phases, entries] = await Promise.all([
+    prisma.profile.findUnique({
+      where: { userId },
+      select: { sex: true, birthDate: true, heightCm: true, unitSystem: true, avatar: true, updatedAt: true },
+    }),
+    prisma.phase.findMany({ where: { userId }, orderBy: { startedAt: "asc" }, select: syncPhaseFields }),
+    prisma.entry.findMany({ where: { userId }, orderBy: { recordedAt: "asc" }, select: syncEntryFields }),
+  ]);
+  return { profile, phases, entries, serverTime: new Date().toISOString() };
+}
+
+app.get("/sync", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  return snapshot(userId);
+});
+
+app.post("/sync", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const push = syncPushSchema.parse(request.body);
+
+  /*
+   * One transaction for the whole push. A half-applied sync would leave the
+   * device believing it had uploaded records the server never stored, and the
+   * watermark it sets afterwards would stop it ever retrying them.
+   */
+  await prisma.$transaction(async (tx) => {
+    if (push.profile !== undefined) {
+      const data = withNulls(profileSchema, push.profile);
+      await tx.profile.upsert({ where: { userId }, create: { ...data, userId }, update: data });
+    }
+
+    for (const phase of push.phases) {
+      const { deleted, ...fields } = phase;
+      // Ownership is checked per record. An id belonging to someone else is
+      // skipped silently rather than reported -- same reasoning as the 404s on
+      // the CRUD routes, since a sync must not become an enumeration oracle.
+      const existing = await tx.phase.findUnique({ where: { id: fields.id }, select: { userId: true } });
+      if (existing !== null && existing.userId !== userId) continue;
+      const data = { ...withNulls(phaseSchema, fields), deletedAt: deleted === true ? new Date() : null };
+      if (existing === null) await tx.phase.create({ data: { ...data, userId } });
+      else await tx.phase.update({ where: { id: fields.id }, data });
+    }
+
+    for (const entry of push.entries) {
+      const { deleted, ...fields } = entry;
+      const existing = await tx.entry.findUnique({ where: { id: fields.id }, select: { userId: true } });
+      if (existing !== null && existing.userId !== userId) continue;
+      const data = { ...withNulls(entrySchema, fields), deletedAt: deleted === true ? new Date() : null };
+      if (existing === null) await tx.entry.create({ data: { ...data, userId } });
+      else await tx.entry.update({ where: { id: fields.id }, data });
+    }
+  });
+
+  // Return the result rather than an ack: the client needs the server's own
+  // updatedAt stamps to set its watermark, and a second GET would race a write
+  // from another device landing in between.
+  return snapshot(userId);
 });
 
 const port = Number(process.env["PORT"] ?? 3000);

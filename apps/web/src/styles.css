@@ -1569,3 +1569,69 @@ th {
 
 .entry-actions { display: flex; gap: 8px; }
 .entry-actions .btn { padding: 7px 13px; }
+
+/*
+ * Sync state in the masthead. Deliberately quiet: this is reassurance, not a
+ * control, so it reads as a caption until something actually needs attention.
+ */
+.sync-status {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  white-space: nowrap;
+}
+
+button.sync-status {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sync-status[data-tone="ok"] {
+  color: var(--ink-3);
+}
+
+.sync-status[data-tone="offline"] {
+  color: var(--warn);
+}
+
+.sync-status[data-tone="error"] {
+  color: var(--bad);
+}
+
+/* On a narrow screen the masthead is already tight; the label alone is enough. */
+@media (max-width: 560px) {
+  .sync-status {
+    font-size: 0.6rem;
+  }
+}
+
+/* Sits above everything, out of the way of the form you were filling in. */
+.update-prompt {
+  position: fixed;
+  inset-inline: 12px;
+  bottom: 12px;
+  z-index: 50;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-inline: auto;
+  max-width: 460px;
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  font-size: 0.9rem;
+}
+
+.update-prompt span {
+  flex: 1 1 auto;
+}

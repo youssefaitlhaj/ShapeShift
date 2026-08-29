@@ -7,9 +7,11 @@ import {
 } from "../components/MeasurementHint.js";
 import { useData } from "../data.js";
 import { derive } from "../lib/derive.js";
+import { ConfirmDialog } from "../components/ConfirmDialog.js";
 import { ActionMessage, useAction } from "../lib/useAction.js";
 import {
   fmt,
+  formatDate,
   label,
   lengthIn,
   lengthLabel,
@@ -74,6 +76,10 @@ export function LogEntry({ profile }: { profile: ReadyProfile }) {
   const [notes, setNotes] = useState(editing?.notes ?? "");
   const [error, setError] = useState<string | null>(null);
   const save = useAction();
+  // Only set on the edit path. Adding an entry writes a new record and needs no
+  // permission; editing overwrites a reading you already took, and the numbers
+  // it fed -- trends, deltas, the charts -- all change with it.
+  const [confirming, setConfirming] = useState(false);
 
   function set(key: string, value: string) {
     setDraft((d) => ({ ...d, [key]: value }));
@@ -115,13 +121,25 @@ export function LogEntry({ profile }: { profile: ReadyProfile }) {
     }
   }, [candidate, profile, phaseForEntry]);
 
-  async function onSubmit(event: FormEvent) {
+  function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
     if (candidate === null) {
       setError("Enter your weight — everything else is optional.");
       return;
     }
+    // Validate before asking. A dialog that appears and then reveals a missing
+    // weight underneath it has asked the wrong question.
+    if (editing !== null) {
+      setConfirming(true);
+      return;
+    }
+    void commit();
+  }
+
+  async function commit() {
+    if (candidate === null) return;
+    setConfirming(false);
 
     const ok = await save.run(
       () =>
@@ -310,6 +328,24 @@ export function LogEntry({ profile }: { profile: ReadyProfile }) {
           </Link>
         )}
       </div>
+      {confirming && editing !== null && (
+        <ConfirmDialog
+          eyebrow="Update entry"
+          title={`Replace the entry from ${formatDate(editing.recordedAt)}?`}
+          confirmLabel="Yes, update it"
+          pendingLabel="Updating…"
+          pending={save.pending}
+          onConfirm={() => void commit()}
+          onCancel={() => setConfirming(false)}
+        >
+          {`This overwrites what you recorded that day — ${fmt(
+            massOut(editing.weightKg, units),
+            1,
+          )}${massLabel(units)} becomes ${fmt(massOut(candidate?.weightKg ?? editing.weightKg, units), 1)}${massLabel(
+            units,
+          )}. Every trend and delta that ran through this reading will be recalculated.`}
+        </ConfirmDialog>
+      )}
     </form>
   );
 }

@@ -8,8 +8,40 @@ import { ImportLocalDataDialog } from "./components/ImportLocalDataDialog.js";
 import { SignIn } from "./screens/SignIn.js";
 import { type LocalData, hasLocalData, readLocalData } from "./storage/localData.js";
 import { apiStore } from "./storage/apiStore.js";
+import { SyncProvider, useSync } from "./sync.js";
+import { SyncConflictDialog } from "./components/SyncConflictDialog.js";
+import { UpdatePrompt } from "./components/UpdatePrompt.js";
 import { ThemeProvider } from "./theme.js";
 import "./styles.css";
+
+/**
+ * What the app shows before it knows anything.
+ *
+ * The bare word "Loading" on an empty page reads as a site that has failed, not
+ * one that is working. Showing the masthead means the brand is on screen within
+ * the first paint even when the network is still out, so the wait looks like
+ * the app starting rather than a black screen.
+ */
+function Booting() {
+  return (
+    <>
+      <div className="shell">
+        <header className="masthead">
+          <div className="masthead-left">
+            <img className="logo" src="/logo.png" alt="" />
+            <h1 className="wordmark">
+              Shape<span>shift</span>
+            </h1>
+          </div>
+        </header>
+      </div>
+      <div className="tape" />
+      <main className="shell">
+        <p className="empty">Loading…</p>
+      </main>
+    </>
+  );
+}
 
 /**
  * Decides between the sign-in screen and the app.
@@ -53,11 +85,7 @@ function Root() {
   }, []);
 
   if (loading) {
-    return (
-      <div className="shell">
-        <p className="empty">Loading…</p>
-      </div>
-    );
+    return <Booting />;
   }
 
   if (user === null) {
@@ -91,11 +119,7 @@ function Root() {
   // Hold the app back until we know whether there is local data to ask about,
   // so the dialog never appears on top of a half-drawn dashboard.
   if (!checked) {
-    return (
-      <div className="shell">
-        <p className="empty">Loading…</p>
-      </div>
-    );
+    return <Booting />;
   }
 
   return (
@@ -103,7 +127,37 @@ function Root() {
       {pending !== null && (
         <ImportLocalDataDialog data={pending} store={apiStore} onResolved={onResolved} />
       )}
-      <DataProvider key={`${user.id}:${reloadKey}`} store={apiStore}>
+      <SyncProvider userId={user.id}>
+        <SignedIn reloadKey={reloadKey} userId={user.id} />
+      </SyncProvider>
+    </>
+  );
+}
+
+/**
+ * The app once there is an account, running on this device's own copy.
+ *
+ * DataProvider is keyed by the sync revision as well as the user, so data that
+ * arrives from a sync -- or from another tab -- remounts it and is read back
+ * out. Without that the merge would land in localStorage and the screen would
+ * carry on showing what it loaded before.
+ */
+function SignedIn({ reloadKey, userId }: { reloadKey: number; userId: string }) {
+  const { store, revision, conflicts, profileConflict, state, resolve, dismissConflicts } =
+    useSync();
+
+  return (
+    <>
+      {(conflicts.length > 0 || profileConflict) && (
+        <SyncConflictDialog
+          conflicts={conflicts}
+          profileConflict={profileConflict}
+          pending={state === "syncing"}
+          onResolve={(choices, profileChoice) => void resolve(choices, profileChoice)}
+          onDismiss={dismissConflicts}
+        />
+      )}
+      <DataProvider key={`${userId}:${reloadKey}:${revision}`} store={store}>
         <BrowserRouter>
           <App />
         </BrowserRouter>
@@ -119,6 +173,7 @@ createRoot(container).render(
   <StrictMode>
     <ThemeProvider>
       <AuthProvider>
+        <UpdatePrompt />
         <Root />
       </AuthProvider>
     </ThemeProvider>

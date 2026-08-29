@@ -5,6 +5,7 @@ import { DateField } from "../components/DateField.js";
 import { PasswordInput } from "../components/PasswordInput.js";
 import { Select } from "../components/Select.js";
 import { todayIso } from "../lib/format.js";
+import { checkBirthDate } from "../lib/birthDate.js";
 
 const MIN_PASSWORD = 12;
 
@@ -53,8 +54,9 @@ export function SignIn() {
         setError("The two passwords don't match.");
         return;
       }
-      if (birthDate === "") {
-        setError("Enter your date of birth — the metabolic equations need your age.");
+      const birthDateError = checkBirthDate(birthDate);
+      if (birthDateError !== null) {
+        setError(birthDateError);
         return;
       }
     }

@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { VitePWA } from "vite-plugin-pwa";
 
 /*
  * Where /api is forwarded.
@@ -16,12 +17,58 @@ import { defineConfig } from "vite";
 const API_TARGET = process.env["API_TARGET"] ?? "http://localhost:3000";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    /*
+     * The service worker, which is what makes the app openable with no
+     * connection at all rather than merely survivable once it is already open.
+     *
+     * Generated rather than hand-written on purpose: precache manifests are
+     * keyed by content hash, and the classic failure of a hand-rolled worker is
+     * serving last week's JavaScript forever because the cache was never
+     * invalidated correctly.
+     */
+    VitePWA({
+      // The app already ships its own manifest and icons; injectManifest-style
+      // ownership is unnecessary, but so is letting the plugin overwrite them.
+      manifest: false,
+      registerType: "prompt",
+      workbox: {
+        globPatterns: ["**/*.{js,css,html,png,webmanifest}"],
+        /*
+         * Never cache the API.
+         *
+         * Data comes from localStorage, so there is nothing to gain -- and a
+         * cached 401 or a stale /sync snapshot would be actively harmful: the
+         * merge would reconcile against a snapshot that is no longer true.
+         */
+        navigateFallbackDenylist: [/^\/api\//],
+        runtimeCaching: [
+          {
+            urlPattern: /^\/api\//,
+            handler: "NetworkOnly",
+          },
+        ],
+      },
+    }),
+  ],
   resolve: {
     alias: {
       // Point at core's source, not its build output: the engine then hot-reloads
       // with the UI and no build step sits between changing a formula and seeing it.
       "@shapeshift/core": fileURLToPath(new URL("../../packages/core/src/index.ts", import.meta.url)),
+    },
+  },
+  // `vite preview` serves the real build, which is the only way to exercise the
+  // service worker -- it is not registered by the dev server.
+  preview: {
+    host: "0.0.0.0",
+    port: 5173,
+    proxy: {
+      "/api": {
+        target: API_TARGET,
+        rewrite: (path: string) => path.replace(/^\/api/, ""),
+      },
     },
   },
   server: {

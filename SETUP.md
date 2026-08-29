@@ -180,6 +180,31 @@ Then browse to `http://<that-address>:5173` from the phone.
 
 ---
 
+## Using it offline
+
+The app keeps its own copy of your data on the device, so it works with no
+connection at all — including opening it cold from a phone home screen.
+
+- **Every read and write is local first.** Logging an entry saves instantly and
+  never waits on the network.
+- **The masthead says where things stand**: `Synced`, `2 to upload`, or
+  `Offline · 1 saved here`.
+- **It uploads by itself** shortly after a change, when the connection returns,
+  and by retrying every 20 seconds while it cannot reach the server.
+- **Signing in needs a connection once.** After that the app opens offline for
+  the last account used on that device. Switching accounts needs a connection.
+
+### When the same record changed in two places
+
+Editing the same entry on your phone and your laptop while one of them was
+offline is the only case that needs you. Everything that changed on one side
+alone is merged silently; only a genuine clash raises a dialog, showing the two
+versions field by field so you can keep either one. Choosing "Decide later"
+changes nothing on either side and asks again next time.
+
+**Nothing is discarded to resolve a merge.** A record deleted on one device and
+edited on another counts as a clash and is put to you rather than guessed at.
+
 ## What does not travel
 
 **Your measurements stay behind.** The database is a Docker volume on the

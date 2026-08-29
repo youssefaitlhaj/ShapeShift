@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { calculateAgeYears } from "./age.js";
 import {
   ACTIVITY_MULTIPLIERS,
   calculateBmrKatchMcArdle,
@@ -142,5 +143,44 @@ describe("calculateCalorieTarget", () => {
 
   it("rejects invalid input", () => {
     expect(() => calculateCalorieTarget(-1, "cut")).toThrow(CalculationError);
+  });
+});
+
+/*
+ * Regression: age 0 used to throw, which blanked the entire web app.
+ *
+ * calculateAgeYears returns 0 for anyone in their first year, so a birth date
+ * mistyped as the current year produced a legitimate 0 that this equation
+ * rejected. The exception escaped the Dashboard render and React unmounted the
+ * whole tree. An equation must accept every value its own age helper can emit.
+ */
+describe("calculateBmrMifflinStJeor with age 0", () => {
+  it("accepts an age of 0 rather than throwing", () => {
+    expect(() =>
+      calculateBmrMifflinStJeor({ sex: "male", weightKg: 80, heightCm: 180, ageYears: 0 }),
+    ).not.toThrow();
+  });
+
+  it("computes the equation with no age term subtracted", () => {
+    // 10*80 + 6.25*180 - 5*0 + 5 = 800 + 1125 + 5
+    expect(
+      calculateBmrMifflinStJeor({ sex: "male", weightKg: 80, heightCm: 180, ageYears: 0 }),
+    ).toBeCloseTo(1930, 6);
+  });
+
+  it("still rejects a negative age", () => {
+    expect(() =>
+      calculateBmrMifflinStJeor({ sex: "female", weightKg: 65, heightCm: 165, ageYears: -0.5 }),
+    ).toThrow(/ageYears/);
+  });
+
+  it("accepts every age calculateAgeYears can return for a same-year birth date", () => {
+    const born = new Date("2026-08-11T00:00:00Z");
+    const measured = new Date("2026-08-29T00:00:00Z");
+    const ageYears = calculateAgeYears(born, measured);
+    expect(ageYears).toBe(0);
+    expect(() =>
+      selectBmr({ sex: "male", weightKg: 80, heightCm: 180, ageYears }),
+    ).not.toThrow();
   });
 });

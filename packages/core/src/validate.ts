@@ -17,6 +17,22 @@ export function assertPositive(value: number, field: string): number {
   return value;
 }
 
+/**
+ * Rejects negatives but allows 0.
+ *
+ * Distinct from assertPositive because some quantities are legitimately zero.
+ * Age is the motivating case: calculateAgeYears returns 0 for anyone in their
+ * first year, so a formula taking age must accept the values age can produce.
+ * Rejecting 0 here once threw out of the render and blanked the whole app.
+ */
+export function assertNonNegative(value: number, field: string): number {
+  assertFinite(value, field);
+  if (value < 0) {
+    throw new CalculationError(`${field} must not be negative, received ${value}`, field);
+  }
+  return value;
+}
+
 /** Rejects values outside an inclusive-lower, exclusive-upper range. */
 export function assertInRange(
   value: number,

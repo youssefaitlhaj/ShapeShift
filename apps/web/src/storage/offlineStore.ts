@@ -1,0 +1,96 @@
+import { entriesInPhase } from "../lib/phases.js";
+import type { Tracked } from "../lib/merge.js";
+import { type LocalRepo, stamp } from "./localRepo.js";
+import type { Entry, Phase, Profile, Store } from "./types.js";
+
+/**
+ * The store the app actually runs on once you are signed in.
+ *
+ * Reads and writes go to this device, always. Nothing here touches the network:
+ * that is the whole point, and it is also why every screen got faster -- a
+ * dashboard no longer waits on a round trip to draw. Pushing to the server is
+ * the sync engine's job, triggered separately when a connection exists.
+ *
+ * Tombstones and timestamps are applied here rather than by callers, so no
+ * screen has to know that anything is being synced at all.
+ */
+
+function live<T extends object>(records: Tracked<T>[]): Tracked<T>[] {
+  return records.filter((r) => r.deleted !== true);
+}
+
+/** Entries are kept oldest-first; every consumer relies on that order. */
+function sortByDate(entries: Entry[]): Entry[] {
+  return [...entries].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));
+}
+
+/** Strips sync bookkeeping before anything above the storage layer sees it. */
+function plain<T extends object>(record: Tracked<T>): T {
+  const { updatedAt: _updatedAt, deleted: _deleted, ...rest } = record;
+  return rest as unknown as T;
+}
+
+export function createOfflineStore(repo: LocalRepo, onChange?: () => void): Store {
+  const changed = () => onChange?.();
+
+  return {
+    async getProfile() {
+      const profile = repo.read().profile;
+      return profile === null ? null : plain(profile);
+    },
+
+    async saveProfile(profile) {
+      repo.saveProfile(stamp(profile));
+      changed();
+    },
+
+    async listPhases() {
+      return live(repo.read().phases).map(plain);
+    },
+
+    async savePhase(phase) {
+      repo.savePhase(stamp(phase));
+      changed();
+    },
+
+    async deletePhase(id) {
+      const snapshot = repo.read();
+      const phases = live(snapshot.phases).map(plain);
+      const entries = sortByDate(live(snapshot.entries).map(plain));
+
+      // The same two guards the other stores enforce. Checked here as well
+      // because offline is exactly when there is no server to fall back on:
+      // removing a phase that owns entries would silently re-home them into a
+      // neighbouring phase and change what every one of those entries means.
+      if (entriesInPhase(phases, entries, id).length > 0) {
+        throw new Error("That phase still has entries in it, so it can't be deleted.");
+      }
+      if (phases.length <= 1) {
+        throw new Error("There has to be at least one phase.");
+      }
+
+      const target = snapshot.phases.find((p) => p.id === id);
+      if (target === undefined) return;
+      repo.savePhase(stamp(plain(target), true));
+      changed();
+    },
+
+    async listEntries() {
+      return sortByDate(live(repo.read().entries).map(plain));
+    },
+
+    async saveEntry(entry) {
+      repo.saveEntry(stamp(entry));
+      changed();
+    },
+
+    async deleteEntry(id) {
+      const target = repo.read().entries.find((e) => e.id === id);
+      if (target === undefined) return;
+      // A tombstone rather than a removal: a device that was offline when this
+      // happened has to be told the record is gone, or it pushes its copy back.
+      repo.saveEntry(stamp(plain(target), true));
+      changed();
+    },
+  };
+}

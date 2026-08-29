@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { derive } from "./derive.js";
 import { fmtDelta, lengthIn, lengthOut, massIn, massOut, round } from "./format.js";
 import type { Entry, Phase, ReadyProfile } from "../storage/types.js";
+import { checkBirthDate } from "./birthDate.js";
 
 const profile: ReadyProfile = {
   sex: "male",
@@ -128,5 +129,44 @@ describe("fmtDelta", () => {
     // place that reads as "no change", which would be a lie.
     expect(fmtDelta(-0.0034, 1)).toBe("±0");
     expect(fmtDelta(-0.0034, 3)).toBe("−0.003");
+  });
+});
+
+describe("checkBirthDate", () => {
+  /** Builds a date exactly `years` before today, offset by `days`. */
+  function birthdayAgo(years: number, days = 0): string {
+    const d = new Date();
+    d.setUTCFullYear(d.getUTCFullYear() - years);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  }
+
+  it("accepts an ordinary adult date of birth", () => {
+    expect(checkBirthDate("1991-01-01")).toBeNull();
+  });
+
+  it("rejects the empty field", () => {
+    expect(checkBirthDate("")).toMatch(/date of birth/i);
+  });
+
+  /*
+   * The bug this guards: a year mis-picked in the calendar produced a date in
+   * the current year, which is well-formed, derives an age of 0, and threw out
+   * of the render -- blanking the whole app.
+   */
+  it("rejects a date in the current year", () => {
+    expect(checkBirthDate(birthdayAgo(0))).toMatch(/16 and up/);
+  });
+
+  it("rejects an implausible year far in the past", () => {
+    expect(checkBirthDate("1823-04-05")).toMatch(/check the year/i);
+  });
+
+  it("accepts someone who has just turned 16", () => {
+    expect(checkBirthDate(birthdayAgo(16, -1))).toBeNull();
+  });
+
+  it("rejects someone a day short of 16", () => {
+    expect(checkBirthDate(birthdayAgo(16, 1))).not.toBeNull();
   });
 });

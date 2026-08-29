@@ -66,6 +66,10 @@ model Profile {
   /// size-capped server-side; too small to be worth a file store of its own.
   avatar     String?
 
+  /// Sync metadata. There is no tombstone: a profile is created with the account
+  /// and never deleted on its own.
+  updatedAt DateTime @updatedAt @default(now())
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
@@ -77,6 +81,14 @@ model Phase {
   activityLevel String
   startedAt     String
   endedAt       String?
+
+  /// Sync metadata. The server stamps these itself rather than trusting the
+  /// client's clock, which is the one thing a device can get badly wrong.
+  updatedAt DateTime @updatedAt @default(now())
+  /// Soft delete. A removed row has to stay visible to sync, or a device that
+  /// was offline during the delete would push its copy straight back and
+  /// resurrect it. Reads filter these out; only /sync sees them.
+  deletedAt DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -108,6 +120,14 @@ model Entry {
   rightCalfCm  Float?
 
   notes String?
+
+  /// Sync metadata. The server stamps these itself rather than trusting the
+  /// client's clock, which is the one thing a device can get badly wrong.
+  updatedAt DateTime @updatedAt @default(now())
+  /// Soft delete. A removed row has to stay visible to sync, or a device that
+  /// was offline during the delete would push its copy straight back and
+  /// resurrect it. Reads filter these out; only /sync sees them.
+  deletedAt DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

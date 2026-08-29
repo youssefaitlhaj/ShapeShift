@@ -37,12 +37,43 @@ export const usernameSchema = z
 
 const personName = z.string().trim().min(1, "This can't be empty.").max(60);
 
+/**
+ * A birth date the equations can actually use.
+ *
+ * The format check alone let a mis-picked calendar year through: a date in the
+ * current year is well-formed and derives an age of 0. Bounded at both ends so
+ * neither a mistyped century nor a nearly-present date reaches a formula.
+ *
+ * The floor is 16 because of what this app *displays*, not privacy law. BMI for
+ * anyone still growing is read against age-and-sex percentile curves, never the
+ * WHO adult categories shown here, so "overweight" on a 13-year-old would be a
+ * fabricated verdict. Mifflin-St Jeor was validated on 19-78 year olds, the
+ * Navy equations on adult personnel, and the FFMI bands are adult. Below 16 the
+ * numbers are not merely imprecise, they are the wrong instrument.
+ */
+const MIN_AGE_YEARS = 16;
+
+export const birthDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected a date like 1994-06-15")
+  .refine((value) => {
+    const born = new Date(`${value}T00:00:00Z`);
+    if (Number.isNaN(born.getTime())) return false;
+    const cutoff = new Date();
+    cutoff.setUTCFullYear(cutoff.getUTCFullYear() - MIN_AGE_YEARS);
+    return born <= cutoff;
+  }, `ShapeShift's equations are validated for ages ${MIN_AGE_YEARS} and up. If that year looks wrong, correct it.`)
+  .refine(
+    (value) => new Date(`${value}T00:00:00Z`) >= new Date("1900-01-01T00:00:00Z"),
+    "That date of birth looks wrong — check the year.",
+  );
+
 export const registerSchema = credentialsSchema.extend({
   username: usernameSchema,
   firstName: personName,
   lastName: personName,
   sex: z.enum(["male", "female"]),
-  birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected a date like 1994-06-15"),
+  birthDate: birthDateSchema,
 });
 
 /** Name and username, editable after the fact. */
@@ -63,7 +94,7 @@ const isoDate = z
 
 export const profileSchema = z.object({
   sex: z.enum(["male", "female"]),
-  birthDate: isoDate,
+  birthDate: birthDateSchema,
   /** Absent until setup is finished. */
   heightCm: z.number().positive().max(300).optional(),
   unitSystem: z.enum(["metric", "imperial"]),
@@ -107,4 +138,18 @@ export const entrySchema = z.object({
   leftCalfCm: measurement,
   rightCalfCm: measurement,
   notes: z.string().max(2000).optional(),
+});
+
+/*
+ * Sync payloads.
+ *
+ * A pushed record carries its tombstone state but NOT its updatedAt: the server
+ * stamps that itself. Accepting a client's timestamp would let a device with a
+ * wrong clock plant a record permanently in the future and win every subsequent
+ * merge -- the one failure mode of last-writer-wins that is worth designing out.
+ */
+export const syncPushSchema = z.object({
+  profile: profileSchema.optional(),
+  phases: z.array(phaseSchema.extend({ deleted: z.boolean().optional() })).max(500),
+  entries: z.array(entrySchema.extend({ deleted: z.boolean().optional() })).max(5000),
 });

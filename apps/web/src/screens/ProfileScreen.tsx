@@ -8,6 +8,7 @@ import { Select } from "../components/Select.js";
 import { useData } from "../data.js";
 import { lengthIn, lengthLabel, lengthOut, massIn, massLabel, massOut, round, todayIso } from "../lib/format.js";
 import type { Entry } from "../storage/types.js";
+import { checkBirthDate } from "../lib/birthDate.js";
 
 const ACTIVITY: Array<[ActivityLevel, string]> = [
   ["sedentary", "Sedentary — desk job, little exercise"],
@@ -100,8 +101,9 @@ export function ProfileScreen() {
       setError("Enter your height.");
       return;
     }
-    if (birthDate === "") {
-      setError("Enter your date of birth.");
+    const birthDateError = checkBirthDate(birthDate);
+    if (birthDateError !== null) {
+      setError(birthDateError);
       return;
     }
 

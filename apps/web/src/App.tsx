@@ -1,6 +1,9 @@
-import { Link, Navigate, Route, Routes } from "react-router-dom";
+import { Suspense, lazy, useEffect } from "react";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AccountMenu } from "./components/AccountMenu.js";
+import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { MainNav, NavMenu } from "./components/MainNav.js";
+import { SyncStatus } from "./components/SyncStatus.js";
 import { useData } from "./data.js";
 import { Dashboard } from "./screens/Dashboard.js";
 import { History } from "./screens/History.js";
@@ -10,8 +13,19 @@ import { Onboarding } from "./screens/Onboarding.js";
 import { ProfileScreen } from "./screens/ProfileScreen.js";
 import { Settings } from "./screens/Settings.js";
 import { Phases } from "./screens/Phases.js";
-import { Progress } from "./screens/Progress.js";
+
 import { isReady } from "./storage/types.js";
+
+/*
+ * Progress is the only screen that draws charts, and the charting library is
+ * the single heaviest thing the app ships -- roughly two thirds of the bundle.
+ * Loaded eagerly it sat in front of the *first* paint, so opening the sign-in
+ * screen meant first downloading and parsing a charting engine to render a
+ * password field. Split out, it is fetched when someone actually asks for a
+ * chart, and prefetched on hover before they do.
+ */
+const loadProgress = () => import("./screens/Progress.js");
+const Progress = lazy(async () => ({ default: (await loadProgress()).Progress }));
 
 function PageHead({ title, lead }: { title: string; lead?: string }) {
   return (
@@ -24,6 +38,20 @@ function PageHead({ title, lead }: { title: string; lead?: string }) {
 
 export function App() {
   const { loading, profile, activePhase } = useData();
+  // The boundary is keyed by path: navigating away from a screen that threw
+  // remounts it clean, so one bad screen never traps you on the error state.
+  const { pathname } = useLocation();
+
+  /*
+   * Fetch the chart chunk once the browser is otherwise idle. Splitting it out
+   * of the first paint is the point; making someone wait for it when they then
+   * click Progress would just move the delay somewhere else. By the time it is
+   * asked for it is normally already cached.
+   */
+  useEffect(() => {
+    const idle = window.requestIdleCallback?.bind(window) ?? ((fn: () => void) => window.setTimeout(fn, 1500));
+    idle(() => void loadProgress());
+  }, []);
 
   if (loading) {
     return (
@@ -92,6 +120,7 @@ export function App() {
           </Link>
           <MainNav />
           <div className="masthead-right">
+            <SyncStatus />
             <NavMenu />
             <AccountMenu />
           </div>
@@ -102,6 +131,7 @@ export function App() {
       <div className="tape" />
 
       <main className="shell">
+        <ErrorBoundary key={pathname}>
         <Routes>
           <Route path="/" element={<Dashboard profile={profile} phase={activePhase} />} />
           <Route
@@ -112,7 +142,9 @@ export function App() {
                   title="Progress"
                   lead="Single readings are estimates. What you are looking for is the slope."
                 />
-                <Progress profile={profile} phase={activePhase} />
+                <Suspense fallback={<p className="empty">Drawing your charts…</p>}>
+                  <Progress profile={profile} phase={activePhase} />
+                </Suspense>
               </>
             }
           />
@@ -197,6 +229,7 @@ export function App() {
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </ErrorBoundary>
 
         <p className="disclaimer">
           These are population-level estimates, not medical advice or diagnosis. Circumference-based
