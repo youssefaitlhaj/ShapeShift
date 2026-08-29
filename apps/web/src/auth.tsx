@@ -30,7 +30,8 @@ export interface RegistrationDetails {
 interface AuthContextValue {
   loading: boolean;
   user: AccountUser | null;
-  signIn(email: string, password: string): Promise<void>;
+  /** `identifier` is an email address or a username — either works. */
+  signIn(identifier: string, password: string): Promise<void>;
   register(details: RegistrationDetails): Promise<void>;
   signOut(): Promise<void>;
   /** Re-reads the account after it has been edited elsewhere. */
@@ -63,11 +64,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string) => {
+  const signIn = useCallback(async (identifier: string, password: string) => {
     setUser(
       await request<AccountUser>("/auth/login", {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ identifier, password }),
       }),
     );
   }, []);

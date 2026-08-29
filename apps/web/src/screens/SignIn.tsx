@@ -24,6 +24,7 @@ export function SignIn() {
   const [mode, setMode] = useState<"signin" | "register">("signin");
 
   const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [username, setUsername] = useState("");
@@ -63,7 +64,7 @@ export function SignIn() {
       if (registering) {
         await register({ email, password, username, firstName, lastName, sex, birthDate });
       } else {
-        await signIn(email, password);
+        await signIn(identifier, password);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
@@ -151,18 +152,37 @@ export function SignIn() {
           </>
         )}
 
-        <div className="field">
-          <label htmlFor="email">Email</label>
-          <input
-            id="email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-            autoFocus={!registering}
-          />
-        </div>
+        {registering ? (
+          <div className="field">
+            <label htmlFor="email">Email</label>
+            <input
+              id="email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </div>
+        ) : (
+          <div className="field">
+            <label htmlFor="identifier">Email or username</label>
+            {/*
+              type="text", not "email": a username is not an email address, and
+              the browser would refuse to submit one as invalid.
+            */}
+            <input
+              id="identifier"
+              type="text"
+              autoComplete="username"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              required
+              autoFocus
+            />
+            <span className="hint">Whichever you registered with.</span>
+          </div>
+        )}
 
         <PasswordInput
           id="password"

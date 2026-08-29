@@ -2,6 +2,19 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+/*
+ * Where /api is forwarded.
+ *
+ * Inside the dev container the API is a sibling process on port 3000. Running
+ * the web app on the host instead, 3000 is whatever else that machine happens
+ * to be running -- and the first symptom is the sign-in form reporting that it
+ * received HTML instead of JSON, because some other project answered.
+ *
+ * Set API_TARGET to override, e.g. API_TARGET=http://localhost:3100 when the
+ * API is in Docker with a remapped port.
+ */
+const API_TARGET = process.env["API_TARGET"] ?? "http://localhost:3000";
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -31,9 +44,11 @@ export default defineConfig({
          * would otherwise proxy the API quietly to the wrong server, and the
          * first sign of it is a JSON parse error at sign-in.
          */
-        target: process.env["API_TARGET"] ?? "http://localhost:3000",
+        target: API_TARGET,
         rewrite: (path) => path.replace(/^\/api/, ""),
         configure: (proxy) => {
+          // Printed once at startup so the target is never a guess.
+          console.log(`  ➜  API requests proxied to: ${API_TARGET}`);
           // Without this, an unreachable API produces a Vite HTML error page,
           // which the client then tries to parse as JSON.
           proxy.on("error", (_err, _req, res) => {

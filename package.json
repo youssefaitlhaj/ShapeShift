@@ -13,6 +13,7 @@
     "dev": "pnpm --parallel --filter @shapeshift/api --filter @shapeshift/web dev",
     "dev:api": "pnpm --filter @shapeshift/api dev",
     "dev:web": "pnpm --filter @shapeshift/web dev",
+    "dev:web:host": "API_TARGET=http://localhost:3100 pnpm --filter @shapeshift/web dev",
     "setup": "pnpm install && pnpm db:migrate",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"

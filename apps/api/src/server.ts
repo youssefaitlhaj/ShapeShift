@@ -15,6 +15,7 @@ import { prisma } from "./prisma.ts";
 import {
   accountSchema,
   credentialsSchema,
+  loginSchema,
   entrySchema,
   passwordChangeSchema,
   phaseSchema,
@@ -160,8 +161,13 @@ app.post("/auth/register", { config: authLimit }, async (request, reply) => {
 });
 
 app.post("/auth/login", { config: authLimit }, async (request, reply) => {
-  const { email, password } = credentialsSchema.parse(request.body);
-  const user = await prisma.user.findUnique({ where: { email } });
+  const { identifier, password } = loginSchema.parse(request.body);
+
+  // Either column may match. People remember one or the other, and forcing
+  // them to recall which they registered with is a needless obstacle.
+  const user = await prisma.user.findFirst({
+    where: { OR: [{ email: identifier }, { username: identifier }] },
+  });
 
   // Hash even when the user does not exist, so a missing account and a wrong
   // password take the same time. Otherwise response timing enumerates accounts.
@@ -175,7 +181,9 @@ app.post("/auth/login", { config: authLimit }, async (request, reply) => {
       : await verifyPassword(user.passwordHash, password);
 
   if (!ok || user === null) {
-    return reply.code(401).send({ error: "Email or password is incorrect." });
+    // One message for both a missing account and a wrong password: saying which
+    // failed would let someone enumerate registered emails and usernames.
+    return reply.code(401).send({ error: "That email or username and password don't match." });
   }
 
   const { token, tokenHash } = createSessionToken();

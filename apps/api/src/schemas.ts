@@ -15,6 +15,17 @@ export const credentialsSchema = z.object({
   password: z.string().min(12, "Use at least 12 characters.").max(200),
 });
 
+/**
+ * Signing in accepts either identifier.
+ *
+ * Both email and username are stored lowercased, so one lowercased lookup can
+ * match either column without a case-insensitive query.
+ */
+export const loginSchema = z.object({
+  identifier: z.string().trim().toLowerCase().min(1, "Enter your email or username.").max(254),
+  password: z.string().min(1, "Enter your password.").max(200),
+});
+
 /** Lowercased, so two people cannot take the same name in different cases. */
 export const usernameSchema = z
   .string()
