@@ -11,6 +11,7 @@ import { apiStore } from "./storage/apiStore.js";
 import { SyncProvider, useSync } from "./sync.js";
 import { SyncConflictDialog } from "./components/SyncConflictDialog.js";
 import { UpdatePrompt } from "./components/UpdatePrompt.js";
+import { PullToSync } from "./components/PullToSync.js";
 import { ThemeProvider } from "./theme.js";
 import "./styles.css";
 
@@ -159,7 +160,9 @@ function SignedIn({ reloadKey, userId }: { reloadKey: number; userId: string }) 
       )}
       <DataProvider key={`${userId}:${reloadKey}:${revision}`} store={store}>
         <BrowserRouter>
-          <App />
+          <PullToSync>
+            <App />
+          </PullToSync>
         </BrowserRouter>
       </DataProvider>
     </>

@@ -50,18 +50,13 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
   const [error, setError] = useState<string | null>(null);
   const [plan, setPlan] = useState<SyncPlan | null>(null);
   /*
-   * Two counters, deliberately.
+   * "The local copy changed, re-read it." Remounts DataProvider.
    *
-   * `revision` says "the local copy changed, re-read it" and remounts
-   * DataProvider. `dirty` says "this device made an edit that needs pushing"
-   * and is the only thing that may trigger a sync.
-   *
-   * They were one counter, and a successful sync bumped it -- which retriggered
-   * the auto-sync effect, which synced, which bumped it again. That is a sync
-   * every 1.2 seconds forever, each one remounting the whole app.
+   * A sync only bumps this when the merge actually wrote something. It used to
+   * bump unconditionally while also being what triggered the next sync, which
+   * was a sync every 1.2 seconds forever, each one remounting the whole app.
    */
   const [revision, setRevision] = useState(0);
-  const [dirty, setDirty] = useState(0);
   const [pending, setPending] = useState(0);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
@@ -79,7 +74,6 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
       createOfflineStore(repo, () => {
         refreshCounters();
         setRevision((n) => n + 1);
-        setDirty((n) => n + 1);
       }),
     [repo, refreshCounters],
   );
@@ -151,39 +145,26 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
     setState("idle");
   }, []);
 
-  // Sync on arrival, and again whenever the connection comes back.
+  /*
+   * The only automatic sync: once, when the session starts.
+   *
+   * Everything after that is asked for -- pull the page down, or tap the status
+   * in the masthead. Syncing on a timer, after every edit, and again whenever
+   * the connection flickered meant the app talked to the server constantly
+   * without anyone asking it to, and made every write feel like it needed a
+   * network. Local storage is the working copy; uploading is a deliberate act.
+   *
+   * The trade-off is real and worth stating: edits made offline now wait for
+   * you to pull down. The masthead says how many are waiting so that is never
+   * a surprise.
+   */
+  const started = useRef(false);
   useEffect(() => {
-    if (online) void sync();
+    if (started.current) return;
+    started.current = true;
+    if (window.navigator.onLine) void sync();
     else setState("offline");
-  }, [online, sync]);
-
-  /*
-   * Keep trying while we believe we are offline.
-   *
-   * The browser's `online` event is not enough on its own: an unreachable API
-   * on an otherwise working network never fires it, so a device that failed to
-   * sync would sit there until someone reloaded. Polling slowly is the only way
-   * to notice that a server came back.
-   */
-  useEffect(() => {
-    if (state !== "offline" && state !== "error") return;
-    const timer = window.setInterval(() => void sync(), 20_000);
-    return () => window.clearInterval(timer);
-  }, [state, sync]);
-
-  /*
-   * Push shortly after a local change, rather than waiting for a reload.
-   *
-   * Debounced because saving an entry writes several records in quick
-   * succession, and a sync per write would upload the same snapshot repeatedly.
-   * The delay is short enough that the status settles to "Synced" while the
-   * confirmation message is still on screen.
-   */
-  useEffect(() => {
-    if (!online || dirty === 0) return;
-    const timer = window.setTimeout(() => void sync(), 1200);
-    return () => window.clearTimeout(timer);
-  }, [dirty, online, sync]);
+  }, [sync]);
 
   useEffect(refreshCounters, [refreshCounters, revision]);
 

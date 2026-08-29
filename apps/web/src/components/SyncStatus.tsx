@@ -1,3 +1,4 @@
+import { Spinner } from "./Spinner.js";
 import { useSync } from "../sync.js";
 
 /**
@@ -27,7 +28,8 @@ export function SyncStatus() {
 
   if (state === "syncing") {
     return (
-      <p className="sync-status" role="status">
+      <p className="sync-status" data-tone="busy" role="status">
+        <Spinner size={13} />
         Syncing…
       </p>
     );

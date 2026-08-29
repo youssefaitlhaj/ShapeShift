@@ -1635,3 +1635,112 @@ button.sync-status {
 .update-prompt span {
   flex: 1 1 auto;
 }
+
+/*
+ * The loading mark. Bronze on the app's own track, with the tape's gradations
+ * at the quarters -- the same instrument language as the rule and the charts.
+ */
+.spinner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.spinner-track {
+  stroke: var(--rule);
+}
+
+.spinner-arc {
+  stroke: var(--brand);
+  transition: stroke-dasharray 90ms linear;
+}
+
+.spinner-ticks line {
+  stroke: var(--rule-strong);
+  stroke-width: 1.5;
+}
+
+.spinner[data-spinning] svg {
+  animation: spinner-turn 900ms linear infinite;
+}
+
+@keyframes spinner-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/*
+ * Reduced motion still needs to say "working", so the arc breathes instead of
+ * turning -- a static ring would read as a finished, empty gauge.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .spinner[data-spinning] svg {
+    animation: none;
+  }
+  .spinner[data-spinning] .spinner-arc {
+    animation: spinner-pulse 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes spinner-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/*
+ * Pull-to-sync. Sits above the page and is revealed by the content moving down,
+ * so the gesture reads as pulling the page rather than dragging a widget.
+ */
+.pull-indicator {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 56px;
+  margin-top: -56px;
+  opacity: 0;
+  pointer-events: none;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+}
+
+.pull-indicator[data-visible] {
+  opacity: 1;
+}
+
+.pull-label {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* Armed: the app's bronze, the same signal the primary button uses. */
+.pull-indicator[data-armed] .pull-label {
+  color: var(--brand);
+}
+
+/*
+ * Without this the browser's own pull-to-refresh fires first on Chrome for
+ * Android and reloads the page instead of letting the app sync.
+ */
+html,
+body {
+  overscroll-behavior-y: contain;
+}
+
+/* The status is a line of type; the mark sits on the baseline with it. */
+.sync-status[data-tone="busy"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

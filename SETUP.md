@@ -189,8 +189,10 @@ connection at all — including opening it cold from a phone home screen.
   never waits on the network.
 - **The masthead says where things stand**: `Synced`, `2 to upload`, or
   `Offline · 1 saved here`.
-- **It uploads by itself** shortly after a change, when the connection returns,
-  and by retrying every 20 seconds while it cannot reach the server.
+- **Syncing is something you ask for.** It happens once when you sign in, and
+  after that when you **pull the page down** or tap the status in the masthead.
+  Nothing is uploaded on a timer or behind your back, so an edit made offline
+  waits until you ask — the masthead says how many are waiting.
 - **Signing in needs a connection once.** After that the app opens offline for
   the last account used on that device. Switching accounts needs a connection.
 
