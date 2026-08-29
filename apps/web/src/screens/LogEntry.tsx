@@ -1,5 +1,5 @@
 import { type FormEvent, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { DateField } from "../components/DateField.js";
 import {
   MeasurementHint,
@@ -13,8 +13,11 @@ import {
   label,
   lengthIn,
   lengthLabel,
+  lengthOut,
   massIn,
   massLabel,
+  massOut,
+  round,
   todayIso,
 } from "../lib/format.js";
 import type { Entry, Phase, ReadyProfile } from "../storage/types.js";
@@ -46,13 +49,29 @@ function num(draft: Draft, key: string): number | undefined {
 }
 
 export function LogEntry({ profile }: { profile: ReadyProfile }) {
-  const { saveEntry, latest, phases, phaseOf } = useData();
+  const { saveEntry, latest, entries, phases, phaseOf } = useData();
+  // Present when the route is /log/:id — the same form, editing instead of adding.
+  const { id: editingId } = useParams();
+  const editing = entries.find((e) => e.id === editingId) ?? null;
   const navigate = useNavigate();
   const units = profile.unitSystem;
 
-  const [recordedAt, setRecordedAt] = useState(todayIso());
-  const [draft, setDraft] = useState<Draft>({});
-  const [notes, setNotes] = useState("");
+  const [recordedAt, setRecordedAt] = useState(editing?.recordedAt ?? todayIso());
+  // Existing values are converted to the display unit once, on mount, because
+  // the form works in whatever units the profile is set to while storage is
+  // always metric.
+  const [draft, setDraft] = useState<Draft>(() => {
+    if (editing === null) return {};
+    const d: Draft = { weight: String(round(massOut(editing.weightKg, profile.unitSystem))) };
+    for (const [key] of [...COMPOSITION, ...SHAPE]) {
+      const raw = (editing as unknown as Record<string, unknown>)[key as string];
+      if (typeof raw === "number") {
+        d[key as string] = String(round(lengthOut(raw, profile.unitSystem)));
+      }
+    }
+    return d;
+  });
+  const [notes, setNotes] = useState(editing?.notes ?? "");
   const [error, setError] = useState<string | null>(null);
   const save = useAction();
 
@@ -108,16 +127,17 @@ export function LogEntry({ profile }: { profile: ReadyProfile }) {
       () =>
         saveEntry({
           ...candidate,
-          id: crypto.randomUUID(),
+          // Keeping the id updates the existing row; a new one adds a record.
+          id: editing?.id ?? crypto.randomUUID(),
           ...(notes.trim() !== "" ? { notes: notes.trim() } : {}),
         }),
-      "Entry saved.",
+      editing === null ? "Entry saved." : "Entry updated.",
     );
 
     // Confirm first, then leave. Navigating the instant the request resolves
     // would replace the form before the confirmation could be read, so the
     // save would feel like it might not have happened.
-    if (ok) window.setTimeout(() => navigate("/"), 900);
+    if (ok) window.setTimeout(() => navigate(editing === null ? "/" : "/history"), 900);
   }
 
   const needsHip = profile.sex === "female";
@@ -276,10 +296,16 @@ export function LogEntry({ profile }: { profile: ReadyProfile }) {
 
       <div className="row spread">
         <button className="btn" type="submit" disabled={save.pending}>
-          {save.pending ? "Saving entry…" : "Save entry"}
+          {save.pending
+            ? editing === null
+              ? "Saving entry…"
+              : "Updating entry…"
+            : editing === null
+              ? "Save entry"
+              : "Update entry"}
         </button>
-        {latest !== null && (
-          <Link className="btn" data-variant="quiet" to="/">
+        {(latest !== null || editing !== null) && (
+          <Link className="btn" data-variant="quiet" to={editing === null ? "/" : "/history"}>
             Cancel
           </Link>
         )}

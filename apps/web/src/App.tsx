@@ -3,6 +3,7 @@ import { AccountMenu } from "./components/AccountMenu.js";
 import { MainNav, NavMenu } from "./components/MainNav.js";
 import { useData } from "./data.js";
 import { Dashboard } from "./screens/Dashboard.js";
+import { History } from "./screens/History.js";
 import { LogEntry } from "./screens/LogEntry.js";
 import { Nutrition } from "./screens/Nutrition.js";
 import { Onboarding } from "./screens/Onboarding.js";
@@ -132,6 +133,31 @@ export function App() {
             element={
               <>
                 <PageHead title="Log an entry" lead="Weight is required. Everything else is optional." />
+                <LogEntry profile={profile} />
+              </>
+            }
+          />
+          <Route
+            path="/history"
+            element={
+              <>
+                <PageHead
+                  title="History"
+                  lead="Everything you have logged. Correct a reading or remove one."
+                />
+                <History profile={profile} phase={activePhase} />
+              </>
+            }
+          />
+          {/* Same form as /log, with the entry loaded into it. */}
+          <Route
+            path="/log/:id"
+            element={
+              <>
+                <PageHead
+                  title="Edit entry"
+                  lead="Changing a measurement recalculates every figure derived from it."
+                />
                 <LogEntry profile={profile} />
               </>
             }

@@ -9,6 +9,7 @@ export const NAV_LINKS: ReadonlyArray<{ to: string; label: string; end?: boolean
   { to: "/nutrition", label: "Nutrition" },
   { to: "/phases", label: "Phases" },
   { to: "/log", label: "Log" },
+  { to: "/history", label: "History" },
 ];
 
 /** The inline bar. CSS hides it below the breakpoint. */
