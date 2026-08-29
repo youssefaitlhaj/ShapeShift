@@ -49,7 +49,19 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
   const [state, setState] = useState<SyncState>("idle");
   const [error, setError] = useState<string | null>(null);
   const [plan, setPlan] = useState<SyncPlan | null>(null);
+  /*
+   * Two counters, deliberately.
+   *
+   * `revision` says "the local copy changed, re-read it" and remounts
+   * DataProvider. `dirty` says "this device made an edit that needs pushing"
+   * and is the only thing that may trigger a sync.
+   *
+   * They were one counter, and a successful sync bumped it -- which retriggered
+   * the auto-sync effect, which synced, which bumped it again. That is a sync
+   * every 1.2 seconds forever, each one remounting the whole app.
+   */
   const [revision, setRevision] = useState(0);
+  const [dirty, setDirty] = useState(0);
   const [pending, setPending] = useState(0);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
@@ -61,12 +73,13 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
     setLastSyncedAt(local === "1970-01-01T00:00:00.000Z" ? null : local);
   }, [repo]);
 
-  // A local write bumps the revision so DataProvider remounts and re-reads.
+  // A local write both invalidates the screens and marks us as needing a push.
   const store = useMemo(
     () =>
       createOfflineStore(repo, () => {
         refreshCounters();
         setRevision((n) => n + 1);
+        setDirty((n) => n + 1);
       }),
     [repo, refreshCounters],
   );
@@ -92,10 +105,12 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
         setState("conflicts");
         return;
       }
-      await applySync(repo, next, new Map());
+      const { changed } = await applySync(repo, next, new Map());
       setPlan(null);
       setState("idle");
-      setRevision((n) => n + 1);
+      // Only when the merge actually wrote something. Bumping unconditionally
+      // remounted the app on every poll, even when both sides already agreed.
+      if (changed) setRevision((n) => n + 1);
     } catch (e) {
       // A request that never reached the server means offline, whatever
       // navigator.onLine claims; anything else is a real failure worth showing.
@@ -117,6 +132,7 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
         await applySync(repo, plan, choices, profileChoice);
         setPlan(null);
         setState("idle");
+        // A resolution always changes something the screens show.
         setRevision((n) => n + 1);
       } catch (e) {
         setState("error");
@@ -164,10 +180,10 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
    * confirmation message is still on screen.
    */
   useEffect(() => {
-    if (!online || revision === 0) return;
+    if (!online || dirty === 0) return;
     const timer = window.setTimeout(() => void sync(), 1200);
     return () => window.clearTimeout(timer);
-  }, [revision, online, sync]);
+  }, [dirty, online, sync]);
 
   useEffect(refreshCounters, [refreshCounters, revision]);
 

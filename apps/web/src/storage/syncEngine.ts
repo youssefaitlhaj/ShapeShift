@@ -121,7 +121,8 @@ export async function applySync(
   plan: SyncPlan,
   choices: ReadonlyMap<string, Resolution>,
   profileChoice?: Resolution,
-): Promise<{ resolved: boolean }> {
+): Promise<{ resolved: boolean; changed: boolean }> {
+  const before = JSON.stringify(repo.read());
   const phases = applyResolutions(plan.phases, choices);
   const entries = applyResolutions(plan.entries, choices);
 
@@ -171,6 +172,12 @@ export async function applySync(
     next.profile = plan.profile.local;
   }
 
+  /*
+   * Compare before writing, so callers can avoid remounting the app when a
+   * sync confirmed that both sides already agreed -- which is what most syncs
+   * do. Serialising the snapshot is cheap next to the request that just ran.
+   */
+  const changed = JSON.stringify(next) !== before;
   repo.replace(next);
 
   const allResolved =
@@ -186,5 +193,5 @@ export async function applySync(
     repo.setMarks({ local: new Date().toISOString(), server: confirmed.serverTime });
   }
 
-  return { resolved: allResolved };
+  return { resolved: allResolved, changed };
 }
