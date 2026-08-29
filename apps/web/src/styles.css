@@ -216,7 +216,13 @@ a {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: none;
+  /*
+   * Allowed to shrink. Held at flex:none, the status text plus the two round
+   * buttons could not fit a 320px phone and pushed the whole page sideways.
+   * The status truncates; the buttons never do.
+   */
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 /* ---- Navigation menu (narrow screens) --------------------------------------
@@ -623,6 +629,9 @@ fieldset {
   border: 1px solid var(--rule-strong);
   border-radius: 7px;
   overflow: hidden;
+  /* inline-flex hugs its content, but a grid item is stretched to the column
+     regardless -- which left the segments floating in an over-wide border. */
+  justify-self: start;
 }
 
 .toggle button {
@@ -1743,4 +1752,135 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* ---- Fitting a phone ------------------------------------------------------ */
+
+/*
+ * Grid and flex children default to min-width: auto, which means they refuse to
+ * shrink below their own content. One long option label -- "Moderately active —
+ * 3–5 days a week" -- was enough to push the profile form 47px wider than the
+ * phone it was on, and the whole page slid sideways.
+ *
+ * Letting the app's layout primitives shrink is the fix. The text inside then
+ * wraps or ellipses as it was always styled to.
+ */
+.stack > *,
+.field,
+.field > *,
+.field-row > *,
+.row > *,
+.select {
+  min-width: 0;
+}
+
+/* Already had overflow:hidden and an ellipsis; without this it never shrank
+   far enough to use them. */
+.select-value {
+  min-width: 0;
+}
+
+/*
+ * Nothing may exceed the width of the screen. A long word, a pasted URL in a
+ * note, or an email address in the account menu would otherwise reintroduce the
+ * sideways scroll one element at a time.
+ */
+.hint,
+.chart-note,
+.entry-stats,
+.disclaimer,
+.notice {
+  overflow-wrap: anywhere;
+}
+
+/* Scroll containers inside the app keep slim bars, and only when needed. */
+.select-list,
+.modal-body,
+.table-scroll {
+  scrollbar-width: thin;
+}
+
+/* ---- Touch ---------------------------------------------------------------- */
+
+/*
+ * Keyed on the pointer, not the viewport. A narrow window on a laptop is still
+ * driven by a cursor and does not want finger-sized controls; a tablet at 1024px
+ * does. Width would get both of those wrong.
+ */
+@media (pointer: coarse) {
+  /*
+   * iOS Safari zooms the entire page when a focused input's text is smaller
+   * than 16px. Every tap into a measurement field threw the layout half off
+   * the screen and left it there to be pinched back.
+   */
+  input,
+  select,
+  textarea,
+  .select-button {
+    font-size: 16px;
+  }
+
+  /* 44px is the smallest target a fingertip hits reliably. The desktop sizes
+     are tuned for a cursor and are left alone. */
+  .btn,
+  input,
+  select,
+  textarea,
+  .select-button {
+    min-height: 44px;
+  }
+
+  .nav-toggle,
+  .account-btn {
+    width: 42px;
+    height: 42px;
+  }
+
+  /* Segmented control: the segments are the targets, so they grow, not the
+     group around them. */
+  .toggle button {
+    min-height: 42px;
+    padding-inline: 16px;
+  }
+
+  /* Sits inside the field it belongs to, so it grows with it. */
+  .affix-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  /*
+   * The measurement hints stay 18px -- they are footnote marks beside a label,
+   * and growing them would shout. The hit area grows instead, which is the part
+   * the finger cares about.
+   */
+  .hint-btn {
+    position: relative;
+  }
+
+  .hint-btn::after {
+    content: "";
+    position: absolute;
+    inset: -13px;
+  }
+}
+
+/*
+ * The status label yields before anything else in the masthead: it is the only
+ * part that can be shortened without losing a control.
+ */
+.sync-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * On a small screen the state matters and the instruction does not -- tapping
+ * the status is discoverable enough once it is the only thing there.
+ */
+@media (max-width: 430px) {
+  .sync-cta {
+    display: none;
+  }
 }

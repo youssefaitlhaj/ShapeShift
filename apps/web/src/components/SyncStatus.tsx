@@ -21,7 +21,8 @@ export function SyncStatus() {
         type="button"
         onClick={() => void sync()}
       >
-        Offline{pending > 0 ? ` · ${pending} saved here` : ""} · Retry
+        Offline{pending > 0 ? ` · ${pending} saved here` : ""}
+        <span className="sync-cta"> · Retry</span>
       </button>
     );
   }
@@ -38,7 +39,8 @@ export function SyncStatus() {
   if (state === "error") {
     return (
       <button className="sync-status" data-tone="error" type="button" onClick={() => void sync()}>
-        {error ?? "Sync failed"} · Retry
+        {error ?? "Sync failed"}
+        <span className="sync-cta"> · Retry</span>
       </button>
     );
   }
@@ -46,7 +48,8 @@ export function SyncStatus() {
   if (pending > 0) {
     return (
       <button className="sync-status" type="button" onClick={() => void sync()}>
-        {pending} to upload · Sync now
+        {pending} to upload
+        <span className="sync-cta"> · Sync now</span>
       </button>
     );
   }
