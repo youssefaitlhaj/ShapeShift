@@ -103,20 +103,43 @@ function rememberSession(active: boolean): void {
   }
 }
 
+export interface InitialAuthState {
+  loading: boolean;
+  user: AccountUser | null;
+}
+
+/**
+ * What to paint before the server has answered.
+ *
+ * The session lives in an httpOnly cookie, so only the server can say who we
+ * are -- but this device usually already knows, and waiting to be told again is
+ * what put a "Loading..." card in front of a returning user for as long as the
+ * round trip took. On a free host that had gone to sleep, that was the whole
+ * cold start spent staring at nothing.
+ *
+ * So: if this browser cached an account, open on it. The check still runs, and
+ * still has the final say -- a 401 signs you out a moment later. What it no
+ * longer does is gate the first frame. With no cached account there is nothing
+ * to paint, and guessing between the app and sign-in would show one and then
+ * replace it, so that case still waits.
+ *
+ * This grants nothing. Every API call needs the cookie regardless, and the only
+ * data on screen is this account's own copy, already in this browser's storage.
+ */
+export function initialAuthState(): InitialAuthState {
+  if (!rememberedSession()) return { loading: false, user: null };
+  const cached = cachedUser();
+  return cached === null ? { loading: true, user: null } : { loading: false, user: cached };
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  /*
-   * Only block the first paint when we have reason to think a session exists.
-   *
-   * With no hint we render sign-in immediately and let the check run behind it,
-   * so a signed-out visitor never waits on the network to be shown a form that
-   * needs no network. The check still runs: if it comes back with a real user
-   * -- the hint was cleared but the cookie survived -- state updates and the app
-   * replaces the form.
-   */
-  const [loading, setLoading] = useState(rememberedSession);
-  const [user, setUser] = useState<AccountUser | null>(null);
+  // Computed once, on mount: see initialAuthState for why the first frame is
+  // almost never a spinner.
+  const [initial] = useState(initialAuthState);
+  const [loading, setLoading] = useState(initial.loading);
+  const [user, setUser] = useState<AccountUser | null>(initial.user);
 
   // The session lives in an httpOnly cookie, so asking the server is the only
   // way to find out who we are. What changed is that we no longer make everyone
