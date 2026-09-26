@@ -9,7 +9,7 @@ import {
   mergeRecords,
 } from "../lib/merge.js";
 import type { LocalRepo, LocalSnapshot } from "./localRepo.js";
-import type { Entry, Phase, Profile } from "./types.js";
+import type { Entry, Phase, Profile, TrainingPlan, Workout } from "./types.js";
 
 /**
  * Moving a device's copy and the server's copy back into agreement.
@@ -30,6 +30,12 @@ interface ServerSnapshot {
   profile: (Profile & { updatedAt: string }) | null;
   phases: (Phase & ServerRecord)[];
   entries: (Entry & ServerRecord)[];
+  /*
+   * Optional on the wire: a server deployed before training existed does not
+   * send them, and a missing list has to read as empty rather than crash sync.
+   */
+  plans?: (TrainingPlan & ServerRecord)[];
+  workouts?: (Workout & ServerRecord)[];
   serverTime: string;
 }
 
@@ -58,22 +64,83 @@ function toWire<T extends object>(record: Tracked<T>): T & { deleted?: boolean }
     : (rest as T & { deleted?: boolean });
 }
 
+/** Serialises with object keys sorted at every depth; Postgres jsonb reorders them. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => a.localeCompare(b));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/** A record as the app shows it: no sync stamp, keys in a fixed order. */
+function shown(record: object): string {
+  const { updatedAt: _u, ...rest } = record as Record<string, unknown>;
+  return canonical(rest);
+}
+
+/**
+ * The part of a snapshot any screen can see, as one comparable string.
+ * Tombstones are left out and records sorted, so neither a server's ordering
+ * nor its timestamps can make two identical views look different.
+ */
+function visible(snapshot: LocalSnapshot): string {
+  const list = (records: Array<Tracked<{ id: string }>>) =>
+    records
+      .filter((r) => r.deleted !== true)
+      .map(shown)
+      .sort();
+  return JSON.stringify({
+    profile: snapshot.profile === null ? null : shown(snapshot.profile),
+    phases: list(snapshot.phases),
+    entries: list(snapshot.entries),
+    plans: list(snapshot.plans),
+    workouts: list(snapshot.workouts),
+  });
+}
+
 export interface SyncPlan {
   phases: MergePlan<Phase>;
   entries: MergePlan<Entry>;
+  plans: MergePlan<TrainingPlan>;
+  workouts: MergePlan<Workout>;
   /** Profile conflicts are folded in as a single pseudo-record. */
   profile: { local: Tracked<Profile> | null; server: Tracked<Profile> | null; conflict: boolean };
   server: ServerSnapshot;
   marks: Watermarks;
 }
 
-export type AnyConflict = (Conflict<Entry> & { kind: "entry" }) | (Conflict<Phase> & { kind: "phase" });
+export type AnyConflict =
+  | (Conflict<Entry> & { kind: "entry" })
+  | (Conflict<Phase> & { kind: "phase" })
+  | (Conflict<TrainingPlan> & { kind: "plan" })
+  | (Conflict<Workout> & { kind: "workout" });
 
 export function conflictsOf(plan: SyncPlan): AnyConflict[] {
   return [
     ...plan.entries.conflicts.map((c) => ({ ...c, kind: "entry" as const })),
     ...plan.phases.conflicts.map((c) => ({ ...c, kind: "phase" as const })),
+    ...plan.plans.conflicts.map((c) => ({ ...c, kind: "plan" as const })),
+    ...plan.workouts.conflicts.map((c) => ({ ...c, kind: "workout" as const })),
   ];
+}
+
+/**
+ * The confirmed server copy of one collection, with any still-unresolved local
+ * versions laid back on top so declining a conflict loses nothing.
+ */
+function keepUnresolved<T extends { id: string }>(
+  confirmed: Tracked<T>[],
+  plan: MergePlan<T>,
+  unresolved: ReadonlySet<string>,
+): Tracked<T>[] {
+  return confirmed.map((record) => {
+    const mine = plan.conflicts.find((c) => c.id === record.id);
+    return unresolved.has(record.id) && mine !== undefined ? mine.local : record;
+  });
 }
 
 /** Fetches the server's copy and works out what would change. Applies nothing. */
@@ -84,6 +151,8 @@ export async function planSync(repo: LocalRepo): Promise<SyncPlan> {
 
   const serverPhases = server.phases.map(toTracked);
   const serverEntries = server.entries.map(toTracked);
+  const serverPlans = (server.plans ?? []).map(toTracked);
+  const serverWorkouts = (server.workouts ?? []).map(toTracked);
   const serverProfile =
     server.profile === null ? null : (stripNulls(server.profile) as Tracked<Profile>);
 
@@ -102,6 +171,8 @@ export async function planSync(repo: LocalRepo): Promise<SyncPlan> {
   return {
     phases: mergeRecords(local.phases, serverPhases, marks),
     entries: mergeRecords(local.entries, serverEntries, marks),
+    plans: mergeRecords(local.plans, serverPlans, marks),
+    workouts: mergeRecords(local.workouts, serverWorkouts, marks),
     profile: { local: local.profile, server: serverProfile, conflict: profileConflict },
     server,
     marks,
@@ -122,9 +193,12 @@ export async function applySync(
   choices: ReadonlyMap<string, Resolution>,
   profileChoice?: Resolution,
 ): Promise<{ resolved: boolean; changed: boolean }> {
-  const before = JSON.stringify(repo.read());
+  const local = repo.read();
+  const before = visible(local);
   const phases = applyResolutions(plan.phases, choices);
   const entries = applyResolutions(plan.entries, choices);
+  const plans = applyResolutions(plan.plans, choices);
+  const workouts = applyResolutions(plan.workouts, choices);
 
   const keepLocalProfile = plan.profile.conflict
     ? profileChoice === "local"
@@ -140,6 +214,8 @@ export async function applySync(
         : {}),
       phases: phases.toServer.map(toWire),
       entries: entries.toServer.map(toWire),
+      plans: plans.toServer.map(toWire),
+      workouts: workouts.toServer.map(toWire),
     }),
   });
 
@@ -154,20 +230,26 @@ export async function applySync(
       confirmed.profile === null ? null : (stripNulls(confirmed.profile) as Tracked<Profile>),
     phases: confirmed.phases.map(toTracked),
     entries: confirmed.entries.map(toTracked),
+    /*
+     * A server that predates training neither stores nor returns these. Taking
+     * its silence as "empty" would wipe every plan on the device, so the local
+     * copy is kept until a server that knows about them confirms otherwise.
+     */
+    plans: confirmed.plans === undefined ? local.plans : confirmed.plans.map(toTracked),
+    workouts:
+      confirmed.workouts === undefined ? local.workouts : confirmed.workouts.map(toTracked),
   };
 
   const unresolvedIds = new Set([
     ...phases.conflicts.map((c) => c.id),
     ...entries.conflicts.map((c) => c.id),
+    ...plans.conflicts.map((c) => c.id),
+    ...workouts.conflicts.map((c) => c.id),
   ]);
-  next.phases = next.phases.map((p) => {
-    const mine = plan.phases.conflicts.find((c) => c.id === p.id);
-    return unresolvedIds.has(p.id) && mine !== undefined ? mine.local : p;
-  });
-  next.entries = next.entries.map((e) => {
-    const mine = plan.entries.conflicts.find((c) => c.id === e.id);
-    return unresolvedIds.has(e.id) && mine !== undefined ? mine.local : e;
-  });
+  next.phases = keepUnresolved(next.phases, plan.phases, unresolvedIds);
+  next.entries = keepUnresolved(next.entries, plan.entries, unresolvedIds);
+  next.plans = keepUnresolved(next.plans, plan.plans, unresolvedIds);
+  next.workouts = keepUnresolved(next.workouts, plan.workouts, unresolvedIds);
   if (plan.profile.conflict && profileChoice === undefined && plan.profile.local !== null) {
     next.profile = plan.profile.local;
   }
@@ -176,8 +258,13 @@ export async function applySync(
    * Compare before writing, so callers can avoid remounting the app when a
    * sync confirmed that both sides already agreed -- which is what most syncs
    * do. Serialising the snapshot is cheap next to the request that just ran.
+   *
+   * Compared as the screens see it, not as stored. Pushing a change brings it
+   * back with the server's timestamp, which alters the stored copy but nothing
+   * on screen -- and remounting for that threw away whatever form was being
+   * filled in, a second or two after every sync that uploaded anything.
    */
-  const changed = JSON.stringify(next) !== before;
+  const changed = visible(next) !== before;
   repo.replace(next);
 
   const allResolved =

@@ -1,7 +1,7 @@
 import { entriesInPhase } from "../lib/phases.js";
 import type { Tracked } from "../lib/merge.js";
 import { type LocalRepo, stamp } from "./localRepo.js";
-import type { Entry, Phase, Profile, Store } from "./types.js";
+import type { Entry, Store, Workout } from "./types.js";
 
 /**
  * The store the app actually runs on once you are signed in.
@@ -22,6 +22,11 @@ function live<T extends object>(records: Tracked<T>[]): Tracked<T>[] {
 /** Entries are kept oldest-first; every consumer relies on that order. */
 function sortByDate(entries: Entry[]): Entry[] {
   return [...entries].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));
+}
+
+/** Oldest first, matching entries. */
+function sortWorkouts(workouts: Workout[]): Workout[] {
+  return [...workouts].sort((a, b) => a.performedAt.localeCompare(b.performedAt));
 }
 
 /** Strips sync bookkeeping before anything above the storage layer sees it. */
@@ -90,6 +95,40 @@ export function createOfflineStore(repo: LocalRepo, onChange?: () => void): Stor
       // A tombstone rather than a removal: a device that was offline when this
       // happened has to be told the record is gone, or it pushes its copy back.
       repo.saveEntry(stamp(plain(target), true));
+      changed();
+    },
+
+    async listPlans() {
+      return live(repo.read().plans).map(plain);
+    },
+
+    async savePlan(plan) {
+      repo.savePlan(stamp(plan));
+      changed();
+    },
+
+    async deletePlan(id) {
+      const target = repo.read().plans.find((p) => p.id === id);
+      if (target === undefined) return;
+      // Workouts started from this plan keep their own copy of every exercise,
+      // so deleting the template costs no history.
+      repo.savePlan(stamp(plain(target), true));
+      changed();
+    },
+
+    async listWorkouts() {
+      return sortWorkouts(live(repo.read().workouts).map(plain));
+    },
+
+    async saveWorkout(workout) {
+      repo.saveWorkout(stamp(workout));
+      changed();
+    },
+
+    async deleteWorkout(id) {
+      const target = repo.read().workouts.find((w) => w.id === id);
+      if (target === undefined) return;
+      repo.saveWorkout(stamp(plain(target), true));
       changed();
     },
   };

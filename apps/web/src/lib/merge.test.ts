@@ -25,6 +25,14 @@ function row(id: string, weightKg: number, updatedAt: string, extra: Partial<Tra
 }
 
 describe("sameContent", () => {
+  it("compares nested lists by structure, not reference or key order", () => {
+    const a = { id: "w", sets: [{ reps: 8, weightKg: 60 }], updatedAt: BEFORE } as unknown as Tracked<Row>;
+    const b = { id: "w", sets: [{ weightKg: 60, reps: 8 }], updatedAt: AFTER } as unknown as Tracked<Row>;
+    const c = { id: "w", sets: [{ weightKg: 62.5, reps: 8 }], updatedAt: AFTER } as unknown as Tracked<Row>;
+    expect(sameContent(a, b)).toBe(true);
+    expect(sameContent(a, c)).toBe(false);
+  });
+
   it("ignores the timestamp", () => {
     expect(sameContent(row("a", 80, BEFORE), row("a", 80, AFTER))).toBe(true);
   });

@@ -60,6 +60,31 @@ function content<T extends object>(record: Tracked<T>): Record<string, unknown> 
 }
 
 /**
+ * Deep equality for field values.
+ *
+ * Most fields are scalars, but a workout carries its exercises and sets as a
+ * nested list. Reference equality called every such record changed, and Postgres
+ * `jsonb` reorders object keys on the way back, so comparing serialisations
+ * would disagree too. This compares structure, ignoring key order and treating
+ * an absent key and an undefined one as the same, exactly as `content` does.
+ */
+export function equalValues(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, i) => equalValues(item, b[i]));
+  }
+  const ra = a as Record<string, unknown>;
+  const rb = b as Record<string, unknown>;
+  const keys = new Set([...Object.keys(ra), ...Object.keys(rb)]);
+  for (const key of keys) {
+    if (!equalValues(ra[key], rb[key])) return false;
+  }
+  return true;
+}
+
+/**
  * Do two versions say the same thing?
  *
  * Compared by content and tombstone state, never by timestamp. Two devices that
@@ -75,7 +100,7 @@ export function sameContent<T extends object>(a: Tracked<T>, b: Tracked<T>): boo
   const cb = content(b);
   const keys = new Set([...Object.keys(ca), ...Object.keys(cb)]);
   for (const key of keys) {
-    if (ca[key] !== cb[key]) return false;
+    if (!equalValues(ca[key], cb[key])) return false;
   }
   return true;
 }

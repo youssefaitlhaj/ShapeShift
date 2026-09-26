@@ -141,6 +141,68 @@ export const entrySchema = z.object({
 });
 
 /*
+ * Training.
+ *
+ * Plans and workouts carry their exercises as nested lists, stored as JSON. The
+ * bounds here are what stop that JSON being an unbounded blob: every level is
+ * capped, and every number has to be something a person could actually lift.
+ */
+const shortText = z.string().trim().min(1).max(80);
+const noteText = z.string().max(1000).optional();
+const restSeconds = z.number().int().min(0).max(3600).optional();
+const load = z.number().min(0).max(1000).optional();
+
+export const planExerciseSchema = z.object({
+  id: z.string().uuid(),
+  name: shortText,
+  muscle: z.string().trim().max(40).optional(),
+  sets: z.number().int().min(1).max(20),
+  repsMin: z.number().int().min(1).max(100),
+  repsMax: z.number().int().min(1).max(100).optional(),
+  weightKg: load,
+  restSeconds,
+  notes: noteText,
+});
+
+export const planSchema = z.object({
+  id: z.string().uuid(),
+  name: shortText,
+  notes: noteText,
+  days: z.array(z.number().int().min(0).max(6)).max(7),
+  exercises: z.array(planExerciseSchema).max(40),
+});
+
+export const workoutSetSchema = z.object({
+  id: z.string().uuid(),
+  kind: z.enum(["warmup", "working", "drop", "failure"]),
+  weightKg: load,
+  reps: z.number().int().min(0).max(1000).optional(),
+  rpe: z.number().min(1).max(10).optional(),
+  done: z.boolean(),
+});
+
+export const workoutExerciseSchema = z.object({
+  id: z.string().uuid(),
+  name: shortText,
+  muscle: z.string().trim().max(40).optional(),
+  repsMin: z.number().int().min(1).max(100).optional(),
+  repsMax: z.number().int().min(1).max(100).optional(),
+  restSeconds,
+  notes: noteText,
+  sets: z.array(workoutSetSchema).max(50),
+});
+
+export const workoutSchema = z.object({
+  id: z.string().uuid(),
+  planId: z.string().uuid().optional(),
+  name: shortText,
+  performedAt: isoDate,
+  durationMin: z.number().int().min(0).max(24 * 60).optional(),
+  notes: z.string().max(2000).optional(),
+  exercises: z.array(workoutExerciseSchema).max(40),
+});
+
+/*
  * Sync payloads.
  *
  * A pushed record carries its tombstone state but NOT its updatedAt: the server
@@ -152,4 +214,11 @@ export const syncPushSchema = z.object({
   profile: profileSchema.optional(),
   phases: z.array(phaseSchema.extend({ deleted: z.boolean().optional() })).max(500),
   entries: z.array(entrySchema.extend({ deleted: z.boolean().optional() })).max(5000),
+  // Defaulted rather than required, so a client built before training existed
+  // can still sync.
+  plans: z.array(planSchema.extend({ deleted: z.boolean().optional() })).max(500).default([]),
+  workouts: z
+    .array(workoutSchema.extend({ deleted: z.boolean().optional() }))
+    .max(5000)
+    .default([]),
 });

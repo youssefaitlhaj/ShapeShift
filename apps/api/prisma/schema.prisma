@@ -19,20 +19,22 @@ datasource db {
 }
 
 model User {
-  id           String    @id @default(uuid())
-  email        String    @unique
+  id           String   @id @default(uuid())
+  email        String   @unique
   /// Stored lowercase so uniqueness is not case-dependent.
   /// Nullable only so accounts created before usernames existed still load.
-  username     String?   @unique
+  username     String?  @unique
   firstName    String?
   lastName     String?
   passwordHash String
-  createdAt    DateTime  @default(now())
+  createdAt    DateTime @default(now())
 
   profile  Profile?
   phases   Phase[]
   entries  Entry[]
   sessions Session[]
+  plans    TrainingPlan[]
+  workouts Workout[]
 }
 
 /// A logged-in session.
@@ -54,7 +56,7 @@ model Session {
 
 /// The body. One per user, so `userId` is the primary key.
 model Profile {
-  userId     String @id
+  userId     String  @id
   sex        String
   /// ISO calendar date. Stored as text, not a timestamp -- see Entry.recordedAt.
   birthDate  String
@@ -68,7 +70,7 @@ model Profile {
 
   /// Sync metadata. There is no tombstone: a profile is created with the account
   /// and never deleted on its own.
-  updatedAt DateTime @updatedAt @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -84,7 +86,7 @@ model Phase {
 
   /// Sync metadata. The server stamps these itself rather than trusting the
   /// client's clock, which is the one thing a device can get badly wrong.
-  updatedAt DateTime @updatedAt @default(now())
+  updatedAt DateTime  @default(now()) @updatedAt
   /// Soft delete. A removed row has to stay visible to sync, or a device that
   /// was offline during the delete would push its copy straight back and
   /// resurrect it. Reads filter these out; only /sync sees them.
@@ -123,10 +125,56 @@ model Entry {
 
   /// Sync metadata. The server stamps these itself rather than trusting the
   /// client's clock, which is the one thing a device can get badly wrong.
-  updatedAt DateTime @updatedAt @default(now())
+  updatedAt DateTime  @default(now()) @updatedAt
   /// Soft delete. A removed row has to stay visible to sync, or a device that
   /// was offline during the delete would push its copy straight back and
   /// resurrect it. Reads filter these out; only /sync sees them.
+  deletedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A reusable workout template: "Push A", "Lower body".
+model TrainingPlan {
+  id     String  @id @default(uuid())
+  userId String
+  name   String
+  notes  String?
+  /// Scheduled weekdays, 0 = Sunday. Empty means unscheduled.
+  days   Int[]
+
+  /// The prescribed exercises, in order. JSON rather than a child table: a plan
+  /// is always read, edited and synced whole, and a child table would turn one
+  /// record into many that each need their own tombstones and conflict rules.
+  exercises Json
+
+  updatedAt DateTime  @default(now()) @updatedAt
+  deletedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// One training session as it happened.
+model Workout {
+  id          String  @id @default(uuid())
+  userId      String
+  /// The plan it was started from. Deliberately not a foreign key: deleting a
+  /// plan must never take the history logged against it along too.
+  planId      String?
+  name        String
+  /// ISO calendar date, as text -- see Entry.recordedAt.
+  performedAt String
+  durationMin Int?
+  notes       String?
+
+  /// Exercises and their sets. JSON for the same reason as TrainingPlan.
+  exercises Json
+
+  updatedAt DateTime  @default(now()) @updatedAt
   deletedAt DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

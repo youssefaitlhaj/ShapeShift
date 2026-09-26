@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { localStore } from "./storage/localStore.js";
-import type { Entry, Phase, Profile, Store } from "./storage/types.js";
+import type { Entry, Phase, Profile, Store, TrainingPlan, Workout } from "./storage/types.js";
 import { activePhase as findActivePhase, phaseForEntry, sortPhases } from "./lib/phases.js";
 
 interface DataContextValue {
@@ -31,6 +31,23 @@ interface DataContextValue {
   deletePhase(id: string): Promise<void>;
   saveEntry(entry: Entry): Promise<void>;
   deleteEntry(id: string): Promise<void>;
+  /** Training plans, alphabetical. */
+  plans: TrainingPlan[];
+  /** Logged workouts, oldest first. */
+  workouts: Workout[];
+  savePlan(plan: TrainingPlan): Promise<void>;
+  /**
+   * Several plans at once. The writes start in the same tick, so the app
+   * remounts once for the lot instead of once per plan mid-way through.
+   */
+  savePlans(plans: TrainingPlan[]): Promise<void>;
+  deletePlan(id: string): Promise<void>;
+  saveWorkout(workout: Workout): Promise<void>;
+  deleteWorkout(id: string): Promise<void>;
+}
+
+function sortPlans(plans: TrainingPlan[]): TrainingPlan[] {
+  return [...plans].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 const DataContext = createContext<DataContextValue | null>(null);
@@ -47,19 +64,25 @@ export function DataProvider({
   const [profile, setProfile] = useState<Profile | null>(null);
   const [phases, setPhases] = useState<Phase[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [plans, setPlans] = useState<TrainingPlan[]>([]);
+  const [workouts, setWorkouts] = useState<Workout[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const [p, ph, e] = await Promise.all([
+      const [p, ph, e, pl, w] = await Promise.all([
         store.getProfile(),
         store.listPhases(),
         store.listEntries(),
+        store.listPlans(),
+        store.listWorkouts(),
       ]);
       if (cancelled) return;
       setProfile(p);
       setPhases(sortPhases(ph));
       setEntries(e);
+      setPlans(sortPlans(pl));
+      setWorkouts(w);
       setLoading(false);
     })();
     return () => {
@@ -125,6 +148,46 @@ export function DataProvider({
     [store],
   );
 
+  const savePlan = useCallback(
+    async (plan: TrainingPlan) => {
+      await store.savePlan(plan);
+      setPlans(sortPlans(await store.listPlans()));
+    },
+    [store],
+  );
+
+  const savePlans = useCallback(
+    async (next: TrainingPlan[]) => {
+      await Promise.all(next.map((plan) => store.savePlan(plan)));
+      setPlans(sortPlans(await store.listPlans()));
+    },
+    [store],
+  );
+
+  const deletePlan = useCallback(
+    async (id: string) => {
+      await store.deletePlan(id);
+      setPlans(sortPlans(await store.listPlans()));
+    },
+    [store],
+  );
+
+  const saveWorkout = useCallback(
+    async (workout: Workout) => {
+      await store.saveWorkout(workout);
+      setWorkouts(await store.listWorkouts());
+    },
+    [store],
+  );
+
+  const deleteWorkout = useCallback(
+    async (id: string) => {
+      await store.deleteWorkout(id);
+      setWorkouts(await store.listWorkouts());
+    },
+    [store],
+  );
+
   const value = useMemo<DataContextValue>(
     () => ({
       loading,
@@ -142,6 +205,13 @@ export function DataProvider({
       deletePhase,
       saveEntry,
       deleteEntry,
+      plans,
+      workouts,
+      savePlan,
+      savePlans,
+      deletePlan,
+      saveWorkout,
+      deleteWorkout,
     }),
     [
       loading,
@@ -154,6 +224,13 @@ export function DataProvider({
       deletePhase,
       saveEntry,
       deleteEntry,
+      plans,
+      workouts,
+      savePlan,
+      savePlans,
+      deletePlan,
+      saveWorkout,
+      deleteWorkout,
     ],
   );
 

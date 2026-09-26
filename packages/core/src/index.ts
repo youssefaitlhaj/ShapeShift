@@ -47,3 +47,9 @@ export type {
   ProteinTargetInput,
 } from "./macros.js";
 export { classifyWaistToHeight, waistToHeightRatio, waistToHipRatio } from "./ratios.js";
+export {
+  ONE_REP_MAX_MAX_REPS,
+  estimateOneRepMaxBrzycki,
+  estimateOneRepMaxEpley,
+} from "./strength.js";
+export type { OneRepMaxInput } from "./strength.js";

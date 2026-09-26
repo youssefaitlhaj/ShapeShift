@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { formatDate } from "../lib/format.js";
-import type { Resolution } from "../lib/merge.js";
+import { type Resolution, equalValues } from "../lib/merge.js";
 import type { AnyConflict } from "../storage/syncEngine.js";
 
 /**
@@ -33,11 +33,35 @@ const COMPARED = [
   ["activityLevel", "Activity"],
   ["startedAt", "Started"],
   ["endedAt", "Ended"],
+  ["performedAt", "Date"],
+  ["durationMin", "Minutes"],
+  ["days", "Days"],
+  ["exercises", "Exercises"],
 ] as const;
+
+const KIND_LABEL: Record<AnyConflict["kind"], string> = {
+  entry: "Entry",
+  phase: "Phase",
+  plan: "Training plan",
+  workout: "Workout",
+};
+
+/**
+ * Nested lists are summarised rather than printed: what someone needs to
+ * choose between two versions of a workout is how much is in each.
+ */
+function summarise(key: string, value: unknown): unknown {
+  if (key !== "exercises" || !Array.isArray(value)) return value;
+  const sets = value.reduce(
+    (n: number, e: { sets?: unknown }) => n + (Array.isArray(e.sets) ? e.sets.length : typeof e.sets === "number" ? e.sets : 0),
+    0,
+  );
+  return `${value.length} exercises, ${sets} sets`;
+}
 
 function show(value: unknown): string {
   if (value === undefined || value === null || value === "") return "—";
-  return String(value);
+  return Array.isArray(value) ? value.join(", ") : String(value);
 }
 
 function differences(conflict: AnyConflict): { label: string; mine: string; theirs: string }[] {
@@ -46,9 +70,13 @@ function differences(conflict: AnyConflict): { label: string; mine: string; thei
   const rows: { label: string; mine: string; theirs: string }[] = [];
 
   for (const [key, label] of COMPARED) {
-    const a = show(local[key]);
-    const b = show(server[key]);
-    if (a !== b) rows.push({ label, mine: a, theirs: b });
+    // Structural, not serialised: the server's copy comes back with its keys reordered.
+    const same = equalValues(local[key], server[key]);
+    const a = show(summarise(key, local[key]));
+    const b = show(summarise(key, server[key]));
+    // Two versions can hold the same number of sets with different weights.
+    if (!same && a === b) rows.push({ label, mine: `${a} (edited)`, theirs: b });
+    else if (a !== b) rows.push({ label, mine: a, theirs: b });
   }
   return rows;
 }
@@ -57,7 +85,10 @@ function describe(conflict: AnyConflict): string {
   if (conflict.local.deleted === true) return "You deleted this here; it was changed elsewhere.";
   if (conflict.server.deleted === true) return "It was deleted elsewhere; you changed it here.";
   const record = conflict.local as unknown as Record<string, unknown>;
-  const date = record["recordedAt"] ?? record["startedAt"];
+  const date = record["recordedAt"] ?? record["performedAt"] ?? record["startedAt"];
+  const name = conflict.kind === "plan" || conflict.kind === "workout" ? record["name"] : undefined;
+  if (typeof name === "string" && typeof date === "string") return `${name} · ${formatDate(date)}`;
+  if (typeof name === "string") return name;
   return typeof date === "string" ? formatDate(date) : "This record";
 }
 
@@ -173,7 +204,7 @@ export function SyncConflictDialog({
             return (
               <section className="entry-row" key={conflict.id}>
                 <div>
-                  <p className="eyebrow">{conflict.kind === "entry" ? "Entry" : "Phase"}</p>
+                  <p className="eyebrow">{KIND_LABEL[conflict.kind]}</p>
                   <p className="chart-title" style={{ fontSize: "1rem" }}>
                     {describe(conflict)}
                   </p>

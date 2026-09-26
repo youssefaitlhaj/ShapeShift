@@ -1,5 +1,5 @@
 import type { Meta, Tracked, Watermarks } from "../lib/merge.js";
-import type { Entry, Phase, Profile } from "./types.js";
+import type { Entry, Phase, Profile, TrainingPlan, Workout } from "./types.js";
 
 /**
  * The device's own copy of one account's data.
@@ -19,6 +19,8 @@ export interface LocalSnapshot {
   profile: Tracked<Profile> | null;
   phases: Tracked<Phase>[];
   entries: Tracked<Entry>[];
+  plans: Tracked<TrainingPlan>[];
+  workouts: Tracked<Workout>[];
 }
 
 /** Before any sync has happened, everything local counts as new. */
@@ -30,8 +32,22 @@ function keys(userId: string) {
     profile: `${base}.profile`,
     phases: `${base}.phases`,
     entries: `${base}.entries`,
+    plans: `${base}.plans`,
+    workouts: `${base}.workouts`,
     marks: `${base}.marks`,
+    draft: `${base}.workoutDraft`,
   };
+}
+
+/**
+ * Where the workout you are in the middle of lives.
+ *
+ * Deliberately outside the snapshot: a half-finished session is not a record
+ * yet, so it never syncs and never counts as a pending change. It lives on this
+ * device until you finish it, and only then becomes a Workout.
+ */
+export function draftKey(userId: string): string {
+  return keys(userId).draft;
 }
 
 function read<T>(key: string, fallback: T): T {
@@ -78,6 +94,8 @@ export interface LocalRepo {
   saveProfile(profile: Tracked<Profile>): void;
   savePhase(phase: Tracked<Phase>): void;
   saveEntry(entry: Tracked<Entry>): void;
+  savePlan(plan: Tracked<TrainingPlan>): void;
+  saveWorkout(workout: Tracked<Workout>): void;
   /** Overwrites everything -- used to apply a merge result in one step. */
   replace(snapshot: LocalSnapshot): void;
   marks(): Watermarks;
@@ -96,6 +114,10 @@ export function createLocalRepo(userId: string): LocalRepo {
         profile: read<Tracked<Profile> | null>(k.profile, null),
         phases: read<Tracked<Phase>[]>(k.phases, []),
         entries: read<Tracked<Entry>[]>(k.entries, []),
+        // Absent on devices that cached data before training existed; an empty
+        // list is exactly right for them.
+        plans: read<Tracked<TrainingPlan>[]>(k.plans, []),
+        workouts: read<Tracked<Workout>[]>(k.workouts, []),
       };
     },
 
@@ -111,10 +133,20 @@ export function createLocalRepo(userId: string): LocalRepo {
       write(k.entries, upsert(read<Tracked<Entry>[]>(k.entries, []), entry));
     },
 
+    savePlan(plan) {
+      write(k.plans, upsert(read<Tracked<TrainingPlan>[]>(k.plans, []), plan));
+    },
+
+    saveWorkout(workout) {
+      write(k.workouts, upsert(read<Tracked<Workout>[]>(k.workouts, []), workout));
+    },
+
     replace(snapshot) {
       write(k.profile, snapshot.profile);
       write(k.phases, snapshot.phases);
       write(k.entries, snapshot.entries);
+      write(k.plans, snapshot.plans);
+      write(k.workouts, snapshot.workouts);
     },
 
     marks() {
@@ -128,7 +160,12 @@ export function createLocalRepo(userId: string): LocalRepo {
     pending() {
       const { local } = repo.marks();
       const snapshot = repo.read();
-      const changed = [...snapshot.phases, ...snapshot.entries].filter(
+      const changed = [
+        ...snapshot.phases,
+        ...snapshot.entries,
+        ...snapshot.plans,
+        ...snapshot.workouts,
+      ].filter(
         (r) => r.updatedAt > local,
       ).length;
       const profileChanged =

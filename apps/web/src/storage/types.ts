@@ -89,6 +89,89 @@ export interface Entry {
 }
 
 /**
+ * What kind of set this was. Only working sets count toward volume and
+ * records: a warm-up at half your working weight is preparation, and letting it
+ * into the totals would make a heavier warm-up look like progress.
+ */
+export type SetKind = "warmup" | "working" | "drop" | "failure";
+
+/** One exercise as a plan prescribes it -- the target, not the performance. */
+export interface PlanExercise {
+  id: string;
+  name: string;
+  /** Muscle group, for grouping and the weekly split. */
+  muscle?: string;
+  /** Target number of working sets. */
+  sets: number;
+  /** Target reps. With `repsMax`, a range: 8-12. */
+  repsMin: number;
+  repsMax?: number;
+  /** Optional starting load. Once you have logged it, the last session wins. */
+  weightKg?: number;
+  /** Rest between sets, in seconds. Drives the rest timer. */
+  restSeconds?: number;
+  notes?: string;
+}
+
+/**
+ * A training plan: a named, reusable workout -- "Push A", "Lower body".
+ *
+ * A plan is a template. Starting it copies its exercises into a new workout,
+ * so editing a plan later never rewrites what you already did.
+ */
+export interface TrainingPlan {
+  id: string;
+  name: string;
+  notes?: string;
+  /** Weekdays it is scheduled on, 0 = Sunday. Empty means unscheduled. */
+  days: number[];
+  exercises: PlanExercise[];
+}
+
+export interface WorkoutSet {
+  id: string;
+  kind: SetKind;
+  /** Absent for bodyweight work. */
+  weightKg?: number;
+  reps?: number;
+  /** Rate of perceived exertion, 1-10. */
+  rpe?: number;
+  done: boolean;
+}
+
+export interface WorkoutExercise {
+  id: string;
+  name: string;
+  muscle?: string;
+  /** The target carried over from the plan, shown against what you did. */
+  repsMin?: number;
+  repsMax?: number;
+  restSeconds?: number;
+  notes?: string;
+  sets: WorkoutSet[];
+}
+
+/**
+ * One training session as it actually happened.
+ *
+ * Exercises are copied in by name rather than referenced by id. History has to
+ * survive the plan being edited or deleted, and "Bench press" in March and
+ * "Bench press" in June are the same lift whichever plan they came from --
+ * which is what makes per-exercise progress possible at all.
+ */
+export interface Workout {
+  id: string;
+  /** The plan it was started from, if any. A loose reference; may be gone. */
+  planId?: string;
+  name: string;
+  /** ISO date, e.g. "2026-09-26". A session happens on a day, like an entry. */
+  performedAt: string;
+  durationMin?: number;
+  notes?: string;
+  exercises: WorkoutExercise[];
+}
+
+/**
  * The persistence boundary.
  *
  * Every method is async even though the current implementation is synchronous
@@ -107,4 +190,13 @@ export interface Store {
   listEntries(): Promise<Entry[]>;
   saveEntry(entry: Entry): Promise<void>;
   deleteEntry(id: string): Promise<void>;
+
+  listPlans(): Promise<TrainingPlan[]>;
+  savePlan(plan: TrainingPlan): Promise<void>;
+  deletePlan(id: string): Promise<void>;
+
+  /** Oldest first, like entries. */
+  listWorkouts(): Promise<Workout[]>;
+  saveWorkout(workout: Workout): Promise<void>;
+  deleteWorkout(id: string): Promise<void>;
 }

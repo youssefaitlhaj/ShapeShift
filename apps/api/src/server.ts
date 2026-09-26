@@ -19,7 +19,9 @@ import {
   entrySchema,
   passwordChangeSchema,
   phaseSchema,
+  planSchema,
   syncPushSchema,
+  workoutSchema,
   profileSchema,
   registerSchema,
 } from "./schemas.ts";
@@ -453,6 +455,99 @@ app.delete("/entries/:id", async (request, reply) => {
   return { ok: true };
 });
 
+// ---- Training --------------------------------------------------------------
+
+const planFields = { id: true, name: true, notes: true, days: true, exercises: true } as const;
+
+const workoutFields = {
+  id: true,
+  planId: true,
+  name: true,
+  performedAt: true,
+  durationMin: true,
+  notes: true,
+  exercises: true,
+} as const;
+
+app.get("/plans", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  return prisma.trainingPlan.findMany({
+    where: { userId, deletedAt: null },
+    orderBy: { name: "asc" },
+    select: planFields,
+  });
+});
+
+app.put("/plans/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const plan = planSchema.parse(request.body);
+
+  // Same ownership rule as PUT /phases/:id.
+  const existing = await prisma.trainingPlan.findUnique({ where: { id: plan.id } });
+  if (existing !== null && existing.userId !== userId) {
+    return reply.code(404).send({ error: "No such plan." });
+  }
+
+  const data = withNulls(planSchema, plan);
+  if (existing === null) await prisma.trainingPlan.create({ data: { ...data, userId } });
+  else await prisma.trainingPlan.update({ where: { id: plan.id }, data: { ...data, deletedAt: null } });
+  return plan;
+});
+
+app.delete("/plans/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { id } = request.params as { id: string };
+  // Workouts started from the plan keep their own copy of it; nothing else goes.
+  const { count } = await prisma.trainingPlan.updateMany({
+    where: { id, userId, deletedAt: null },
+    data: { deletedAt: new Date() },
+  });
+  if (count === 0) return reply.code(404).send({ error: "No such plan." });
+  return { ok: true };
+});
+
+app.get("/workouts", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  return prisma.workout.findMany({
+    where: { userId, deletedAt: null },
+    // Same-day sessions in the order they were logged; the client relies on it.
+    orderBy: [{ performedAt: "asc" }, { updatedAt: "asc" }],
+    select: workoutFields,
+  });
+});
+
+app.put("/workouts/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const workout = workoutSchema.parse(request.body);
+
+  const existing = await prisma.workout.findUnique({ where: { id: workout.id } });
+  if (existing !== null && existing.userId !== userId) {
+    return reply.code(404).send({ error: "No such workout." });
+  }
+
+  const data = withNulls(workoutSchema, workout);
+  if (existing === null) await prisma.workout.create({ data: { ...data, userId } });
+  else await prisma.workout.update({ where: { id: workout.id }, data: { ...data, deletedAt: null } });
+  return workout;
+});
+
+app.delete("/workouts/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { id } = request.params as { id: string };
+  const { count } = await prisma.workout.updateMany({
+    where: { id, userId, deletedAt: null },
+    data: { deletedAt: new Date() },
+  });
+  if (count === 0) return reply.code(404).send({ error: "No such workout." });
+  return { ok: true };
+});
+
 /*
  * The sync surface.
  *
@@ -463,17 +558,25 @@ app.delete("/entries/:id", async (request, reply) => {
  */
 const syncEntryFields = { ...entryFields, updatedAt: true, deletedAt: true } as const;
 const syncPhaseFields = { ...phaseFields, updatedAt: true, deletedAt: true } as const;
+const syncPlanFields = { ...planFields, updatedAt: true, deletedAt: true } as const;
+const syncWorkoutFields = { ...workoutFields, updatedAt: true, deletedAt: true } as const;
 
 async function snapshot(userId: string) {
-  const [profile, phases, entries] = await Promise.all([
+  const [profile, phases, entries, plans, workouts] = await Promise.all([
     prisma.profile.findUnique({
       where: { userId },
       select: { sex: true, birthDate: true, heightCm: true, unitSystem: true, avatar: true, updatedAt: true },
     }),
     prisma.phase.findMany({ where: { userId }, orderBy: { startedAt: "asc" }, select: syncPhaseFields }),
     prisma.entry.findMany({ where: { userId }, orderBy: { recordedAt: "asc" }, select: syncEntryFields }),
+    prisma.trainingPlan.findMany({ where: { userId }, orderBy: { name: "asc" }, select: syncPlanFields }),
+    prisma.workout.findMany({
+      where: { userId },
+      orderBy: [{ performedAt: "asc" }, { updatedAt: "asc" }],
+      select: syncWorkoutFields,
+    }),
   ]);
-  return { profile, phases, entries, serverTime: new Date().toISOString() };
+  return { profile, phases, entries, plans, workouts, serverTime: new Date().toISOString() };
 }
 
 app.get("/sync", async (request, reply) => {
@@ -517,6 +620,24 @@ app.post("/sync", async (request, reply) => {
       const data = { ...withNulls(entrySchema, fields), deletedAt: deleted === true ? new Date() : null };
       if (existing === null) await tx.entry.create({ data: { ...data, userId } });
       else await tx.entry.update({ where: { id: fields.id }, data });
+    }
+
+    for (const plan of push.plans) {
+      const { deleted, ...fields } = plan;
+      const existing = await tx.trainingPlan.findUnique({ where: { id: fields.id }, select: { userId: true } });
+      if (existing !== null && existing.userId !== userId) continue;
+      const data = { ...withNulls(planSchema, fields), deletedAt: deleted === true ? new Date() : null };
+      if (existing === null) await tx.trainingPlan.create({ data: { ...data, userId } });
+      else await tx.trainingPlan.update({ where: { id: fields.id }, data });
+    }
+
+    for (const workout of push.workouts) {
+      const { deleted, ...fields } = workout;
+      const existing = await tx.workout.findUnique({ where: { id: fields.id }, select: { userId: true } });
+      if (existing !== null && existing.userId !== userId) continue;
+      const data = { ...withNulls(workoutSchema, fields), deletedAt: deleted === true ? new Date() : null };
+      if (existing === null) await tx.workout.create({ data: { ...data, userId } });
+      else await tx.workout.update({ where: { id: fields.id }, data });
     }
   });
 

@@ -1,4 +1,4 @@
-import type { Entry, Phase, Profile, Store } from "./types.js";
+import type { Entry, Phase, Profile, Store, TrainingPlan, Workout } from "./types.js";
 import { isLegacyProfile, migrateLegacyProfile } from "./migrate.js";
 import { entriesInPhase } from "../lib/phases.js";
 
@@ -6,6 +6,16 @@ const LEGACY_PROFILE_KEY = "shapeshift.profile.v1";
 const PROFILE_KEY = "shapeshift.profile.v2";
 const PHASES_KEY = "shapeshift.phases.v1";
 const ENTRIES_KEY = "shapeshift.entries.v1";
+const PLANS_KEY = "shapeshift.plans.v1";
+const WORKOUTS_KEY = "shapeshift.workouts.v1";
+
+function upsertById<T extends { id: string }>(list: T[], record: T): T[] {
+  const index = list.findIndex((r) => r.id === record.id);
+  if (index < 0) return [...list, record];
+  const next = [...list];
+  next[index] = record;
+  return next;
+}
 
 function read<T>(key: string, fallback: T): T {
   try {
@@ -116,5 +126,31 @@ export const localStore: Store = {
       ENTRIES_KEY,
       read<Entry[]>(ENTRIES_KEY, []).filter((e) => e.id !== id),
     );
+  },
+
+  async listPlans() {
+    return read<TrainingPlan[]>(PLANS_KEY, []);
+  },
+
+  async savePlan(plan) {
+    write(PLANS_KEY, upsertById(read<TrainingPlan[]>(PLANS_KEY, []), plan));
+  },
+
+  async deletePlan(id) {
+    write(PLANS_KEY, read<TrainingPlan[]>(PLANS_KEY, []).filter((p) => p.id !== id));
+  },
+
+  async listWorkouts() {
+    return [...read<Workout[]>(WORKOUTS_KEY, [])].sort((a, b) =>
+      a.performedAt.localeCompare(b.performedAt),
+    );
+  },
+
+  async saveWorkout(workout) {
+    write(WORKOUTS_KEY, upsertById(read<Workout[]>(WORKOUTS_KEY, []), workout));
+  },
+
+  async deleteWorkout(id) {
+    write(WORKOUTS_KEY, read<Workout[]>(WORKOUTS_KEY, []).filter((w) => w.id !== id));
   },
 };

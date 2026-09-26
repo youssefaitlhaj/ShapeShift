@@ -1,5 +1,5 @@
 import { request } from "../api.js";
-import type { Entry, Phase, Profile, Store } from "./types.js";
+import type { Entry, Phase, Profile, Store, TrainingPlan, Workout } from "./types.js";
 
 /**
  * Drops null-valued keys from an API response.
@@ -61,5 +61,29 @@ export const apiStore: Store = {
 
   async deleteEntry(id) {
     await request(`/entries/${id}`, { method: "DELETE" });
+  },
+
+  async listPlans() {
+    return (await request<TrainingPlan[]>("/plans")).map(stripNulls);
+  },
+
+  async savePlan(plan) {
+    await request(`/plans/${plan.id}`, { method: "PUT", body: JSON.stringify(plan) });
+  },
+
+  async deletePlan(id) {
+    await request(`/plans/${id}`, { method: "DELETE" });
+  },
+
+  async listWorkouts() {
+    return (await request<Workout[]>("/workouts")).map(stripNulls);
+  },
+
+  async saveWorkout(workout) {
+    await request(`/workouts/${workout.id}`, { method: "PUT", body: JSON.stringify(workout) });
+  },
+
+  async deleteWorkout(id) {
+    await request(`/workouts/${id}`, { method: "DELETE" });
   },
 };

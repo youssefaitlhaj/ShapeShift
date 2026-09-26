@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from "react";
+import { type ReactNode, Suspense, lazy, useEffect } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AccountMenu } from "./components/AccountMenu.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
@@ -13,6 +13,14 @@ import { Onboarding } from "./screens/Onboarding.js";
 import { ProfileScreen } from "./screens/ProfileScreen.js";
 import { Settings } from "./screens/Settings.js";
 import { Phases } from "./screens/Phases.js";
+import { ActiveWorkout } from "./screens/ActiveWorkout.js";
+import { PlanEditor } from "./screens/PlanEditor.js";
+import { ProgramLibrary } from "./screens/ProgramLibrary.js";
+import { Training } from "./screens/Training.js";
+import { EditWorkout, WorkoutDetail } from "./screens/WorkoutDetail.js";
+import { WorkoutHistory } from "./screens/WorkoutHistory.js";
+import { TrainingNav } from "./components/TrainingNav.js";
+import { useWorkoutDraft } from "./lib/useWorkoutDraft.js";
 
 import { isReady } from "./storage/types.js";
 
@@ -27,12 +35,30 @@ import { isReady } from "./storage/types.js";
 const loadProgress = () => import("./screens/Progress.js");
 const Progress = lazy(async () => ({ default: (await loadProgress()).Progress }));
 
+/* Per-lift charts use the same library, so they wait for it the same way. */
+const loadExerciseProgress = () => import("./screens/ExerciseProgress.js");
+const ExerciseProgress = lazy(async () => ({
+  default: (await loadExerciseProgress()).ExerciseProgress,
+}));
+
 function PageHead({ title, lead }: { title: string; lead?: string }) {
   return (
     <header className="page-head">
       <h1>{title}</h1>
       {lead !== undefined && <p>{lead}</p>}
     </header>
+  );
+}
+
+/** Every training screen: its heading, then the section's own tabs. */
+function TrainingPage({ title, lead, children }: { title: string; lead?: string; children: ReactNode }) {
+  const { draft } = useWorkoutDraft();
+  return (
+    <>
+      <PageHead title={title} {...(lead !== undefined ? { lead } : {})} />
+      <TrainingNav live={draft !== null} />
+      {children}
+    </>
   );
 }
 
@@ -204,6 +230,86 @@ export function App() {
                 />
                 <Phases />
               </>
+            }
+          />
+          <Route
+            path="/training"
+            element={
+              <TrainingPage
+                title="Training"
+                lead="Plans, workouts and every set you've lifted — weight, reps and effort."
+              >
+                <Training profile={profile} />
+              </TrainingPage>
+            }
+          />
+          <Route
+            path="/training/workout"
+            element={
+              <TrainingPage title="Workout" lead="Tick each set as you finish it. The rest timer starts itself.">
+                <ActiveWorkout profile={profile} />
+              </TrainingPage>
+            }
+          />
+          <Route
+            path="/training/plans/new"
+            element={
+              <TrainingPage title="New plan" lead="A reusable workout: the exercises, their sets and reps, and how long to rest.">
+                <PlanEditor profile={profile} />
+              </TrainingPage>
+            }
+          />
+          <Route
+            path="/training/programs"
+            element={
+              <TrainingPage
+                title="Plans"
+                lead="Proven programs to start from. Add the workouts you want and they become your own plans — change anything."
+              >
+                <ProgramLibrary />
+              </TrainingPage>
+            }
+          />
+          <Route
+            path="/training/plans/:id"
+            element={
+              <TrainingPage title="Edit plan" lead="Changes apply the next time you start it. Workouts already logged keep what you did.">
+                <PlanEditor profile={profile} />
+              </TrainingPage>
+            }
+          />
+          <Route
+            path="/training/history"
+            element={
+              <TrainingPage title="Workout history" lead="Every session you've finished, newest first.">
+                <WorkoutHistory profile={profile} />
+              </TrainingPage>
+            }
+          />
+          <Route
+            path="/training/workouts/:id"
+            element={
+              <TrainingPage title="Workout">
+                <WorkoutDetail profile={profile} />
+              </TrainingPage>
+            }
+          />
+          <Route
+            path="/training/workouts/:id/edit"
+            element={
+              <TrainingPage title="Edit workout" lead="Correct a set, the date or how long it took.">
+                <EditWorkout profile={profile} />
+              </TrainingPage>
+            }
+          />
+          <Route
+            path="/training/exercises"
+            element={
+              <TrainingPage title="Exercises" lead="Records and trends for each lift. Pick one to see how it has moved.">
+                <Suspense fallback={<p className="empty">Drawing your charts…</p>}>
+                  <ExerciseProgress profile={profile} />
+                </Suspense>
+              </TrainingPage>
             }
           />
           <Route

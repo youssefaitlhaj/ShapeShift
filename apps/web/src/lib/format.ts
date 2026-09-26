@@ -38,6 +38,16 @@ export function round(value: number, places = 1): number {
   return Math.round(value * factor) / factor;
 }
 
+/**
+ * A training load for display: 100, 62.5, 61.23 -- never "100.0".
+ *
+ * Plates come in fixed steps, so a trailing zero on a load is noise, and two
+ * decimals is enough to show a pound conversion without inventing precision.
+ */
+export function fmtLoad(kg: number, units: UnitSystem): string {
+  return String(round(massOut(kg, units), 2));
+}
+
 export function fmt(value: number | undefined, places = 1): string {
   if (value === undefined || !Number.isFinite(value)) return "—";
   return value.toFixed(places);
