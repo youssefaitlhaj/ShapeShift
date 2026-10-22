@@ -20,13 +20,49 @@ const MODEL = "onnx-community/swin-finetuned-food101-ONNX";
 /*
  * Transformers.js loads from the CDN when first asked for, not from npm. The
  * npm package depends on onnxruntime-node and sharp -- native binaries for
- * Node, unused in a browser -- which would land in every install and image. This
- * build is self-contained and fetches its own WebAssembly runtime from the same
- * pinned path. Like the model, it needs the network once and is cached after.
+ * Node, unused in a browser -- which would land in every install and image.
+ *
+ * Code from a CDN runs with this app's origin, so a pinned version is not
+ * enough: the bytes are pinned too. Each file is fetched, checked against the
+ * SHA-384 of the copy published to npm (transformers@3.8.1, tarball integrity
+ * verified against the registry), and only then run -- the module and the ONNX
+ * Runtime glue from blob URLs, the WebAssembly binary from the checked buffer.
+ * A tampered or swapped file fails to load instead of running. To upgrade,
+ * recompute all three hashes from the npm tarball, not from the CDN.
  */
-const TRANSFORMERS_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js";
+const CDN = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist";
+const PINNED = {
+  module: {
+    url: `${CDN}/transformers.min.js`,
+    sha384: "sOua6i337lNLWtuIG44PBf5JXIvhoicFClCcI4XHDe/eHW3dwhQ3Y6t6wQjfRrkT",
+  },
+  runtime: {
+    url: `${CDN}/ort-wasm-simd-threaded.jsep.mjs`,
+    sha384: "7GJqH5vc83Yt7VHwrMXTM8bNCrt/e/8eCtok8zlB2u5dwqmhzSakzCkQWrfYGRN4",
+  },
+  wasm: {
+    url: `${CDN}/ort-wasm-simd-threaded.jsep.wasm`,
+    sha384: "u/bDsx39c+wt0LbHmOCydxt4fyiig3118hQgOTfOvrfkgScM4hRo2IwTtlxyoI02",
+  },
+} as const;
+
+/** Fetches a file and returns its bytes only if they hash to the pinned value. */
+export async function fetchVerified(file: { url: string; sha384: string }): Promise<ArrayBuffer> {
+  const response = await fetch(file.url, { credentials: "omit" });
+  if (!response.ok) throw new Error(`Couldn't download ${file.url} (${response.status}).`);
+  const bytes = await response.arrayBuffer();
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-384", bytes));
+  const actual = btoa(String.fromCharCode(...digest));
+  if (actual !== file.sha384) throw new Error(`${file.url} doesn't match its pinned hash; refusing to run it.`);
+  return bytes;
+}
+
+function moduleUrl(bytes: ArrayBuffer): string {
+  return URL.createObjectURL(new Blob([bytes], { type: "text/javascript" }));
+}
 
 interface TransformersModule {
+  env: { backends: { onnx: { wasm: { wasmPaths?: unknown; proxy?: boolean } } } };
   pipeline(
     task: "image-classification",
     model: string,
@@ -42,7 +78,8 @@ interface ProgressEvent {
 }
 /** 4-bit weights: 60 MB instead of 350, and as confident as 8-bit in testing. */
 const DTYPE = "q4";
-export const MODEL_DOWNLOAD_MB = 60;
+/** The 60 MB of weights plus the 22 MB WebAssembly runtime and the library. */
+export const MODEL_DOWNLOAD_MB = 85;
 
 export interface DishGuess {
   /** "Chicken curry". */
@@ -70,7 +107,21 @@ export function modelIsDownloaded(): boolean {
 
 function load(onProgress?: (fraction: number) => void): Promise<Classifier> {
   loading ??= (async () => {
-    const { pipeline } = (await import(/* @vite-ignore */ TRANSFORMERS_URL)) as TransformersModule;
+    const [module, runtime, wasm] = await Promise.all([
+      fetchVerified(PINNED.module),
+      fetchVerified(PINNED.runtime),
+      fetchVerified(PINNED.wasm),
+    ]);
+    const { env, pipeline } = (await import(/* @vite-ignore */ moduleUrl(module))) as TransformersModule;
+    // Set before the first pipeline, so Transformers.js doesn't fill in its own
+    // unchecked CDN path for the runtime. Both are given as paths, and not the
+    // binary as a buffer: otherwise the glue resolves the binary's location
+    // relative to its own URL, which a blob URL can't serve as a base for.
+    env.backends.onnx.wasm.wasmPaths = {
+      mjs: moduleUrl(runtime),
+      wasm: URL.createObjectURL(new Blob([wasm], { type: "application/wasm" })),
+    };
+    env.backends.onnx.wasm.proxy = false;
     const files = new Map<string, { loaded: number; total: number }>();
     const classifier = await pipeline("image-classification", MODEL, {
       dtype: DTYPE,
