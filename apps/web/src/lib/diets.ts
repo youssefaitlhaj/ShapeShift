@@ -23,7 +23,22 @@ import type { Meal, MealItem, MealSlot } from "../storage/types.js";
  */
 
 export type DietGoal = "cut" | "maintain" | "bulk";
-export type DietTag = "halal" | "vegetarian" | "vegan";
+
+/**
+ * What a day is written as: who can eat it, and the eating patterns that are
+ * about the choice of food or its timing rather than a macro ratio.
+ */
+export type DietTag = "halal" | "vegetarian" | "vegan" | "mediterranean" | "time-restricted";
+
+/**
+ * Diet styles defined by macronutrient ratios, per the ISSN position stand on
+ * diets and body composition (Aragon et al., 2017). They are never written on a
+ * day by hand: they are read off its numbers at the size it is shown, so a day
+ * cannot be labelled keto while holding 60 g of carbohydrate.
+ */
+export type MacroStyle = "high-protein" | "low-carb" | "keto" | "low-fat";
+
+export type DietLabel = DietTag | MacroStyle;
 
 export const DIET_GOAL_LABEL: Record<DietGoal, string> = {
   cut: "Cut",
@@ -31,13 +46,60 @@ export const DIET_GOAL_LABEL: Record<DietGoal, string> = {
   bulk: "Bulk",
 };
 
-export const DIET_TAG_LABEL: Record<DietTag, string> = {
+export const DIET_TAG_LABEL: Record<DietLabel, string> = {
   halal: "Halal",
   vegetarian: "Vegetarian",
   vegan: "Vegan",
+  mediterranean: "Mediterranean",
+  "time-restricted": "16:8 fasting",
+  "high-protein": "High-protein",
+  "low-carb": "Low-carb",
+  keto: "Keto",
+  "low-fat": "Low-fat",
 };
 
+/** What each label means, in the definition's own terms. Shown as the chip's hint. */
+export const DIET_TAG_RULE: Record<DietLabel, string> = {
+  halal: "No pork, alcohol or gelatine. Buy meat from a halal butcher.",
+  vegetarian: "No meat or fish.",
+  vegan: "No animal products.",
+  mediterranean: "Olive oil as the fat; fish, pulses, vegetables, nuts (PREDIMED).",
+  "time-restricted": "All eating in an 8-hour window, 16 hours fasting (ISSN: TRF).",
+  "high-protein": "At least 25% of energy from protein (ISSN).",
+  "low-carb": "At most 40% of energy from carbohydrate (ISSN).",
+  keto: "At most ~50 g carbohydrate and ~10% of energy (ISSN).",
+  "low-fat": "20–35% of energy from fat (ISSN).",
+};
+
+/** ISSN thresholds, as defined in the 2017 position stand. */
+const HIGH_PROTEIN_SHARE = 0.25;
+const LOW_CARB_SHARE = 0.4;
+const KETO_CARB_G = 50;
+const KETO_CARB_SHARE = 0.1;
+const LOW_FAT_SHARE = [0.2, 0.35] as const;
+
+/**
+ * The macro styles a day of food meets. Shares use the Atwater 4/9 factors on
+ * the day's protein, carbohydrate and fat, as the ISSN definitions do.
+ */
+export function macroStyles(n: Nutrients): MacroStyle[] {
+  if (n.kcal <= 0) return [];
+  const protein = (n.proteinG * 4) / n.kcal;
+  const carbs = (n.carbsG * 4) / n.kcal;
+  const fat = (n.fatG * 9) / n.kcal;
+  const out: MacroStyle[] = [];
+  if (protein >= HIGH_PROTEIN_SHARE) out.push("high-protein");
+  if (carbs <= LOW_CARB_SHARE) out.push("low-carb");
+  if (n.carbsG <= KETO_CARB_G && carbs <= KETO_CARB_SHARE) out.push("keto");
+  if (fat >= LOW_FAT_SHARE[0] && fat <= LOW_FAT_SHARE[1]) out.push("low-fat");
+  return out;
+}
+
 export const DIET_SOURCES = [
+  {
+    label: "ISSN position stand: diets and body composition (2017)",
+    url: "https://jissn.biomedcentral.com/articles/10.1186/s12970-017-0174-y",
+  },
   {
     label: "ISSN position stand: protein and exercise (2017)",
     url: "https://www.tandfonline.com/doi/full/10.1186/s12970-017-0177-8",
@@ -45,6 +107,14 @@ export const DIET_SOURCES = [
   {
     label: "DGE: Gut essen und trinken — die DGE-Empfehlungen (2024)",
     url: "https://www.dge.de/gesunde-ernaehrung/gut-essen-und-trinken/dge-empfehlungen/",
+  },
+  {
+    label: "PREDIMED: Mediterranean diet and cardiovascular disease (NEJM, 2018)",
+    url: "https://www.nejm.org/doi/full/10.1056/NEJMoa1800389",
+  },
+  {
+    label: "Moro et al.: 16/8 time-restricted eating in resistance-trained men (2016)",
+    url: "https://translational-medicine.biomedcentral.com/articles/10.1186/s12967-016-1044-0",
   },
 ] as const;
 
@@ -68,6 +138,8 @@ export interface DietDay {
   name: string;
   summary: string;
   tags: DietTag[];
+  /** For time-restricted days: when the eating happens, "12:00–20:00". */
+  window?: string;
   meals: DietMeal[];
 }
 
@@ -80,6 +152,9 @@ const i = (code: string, grams: number): DietItem => ({ code, grams });
 const HALAL: DietTag[] = ["halal"];
 const VEGETARIAN: DietTag[] = ["halal", "vegetarian"];
 const VEGAN: DietTag[] = ["halal", "vegetarian", "vegan"];
+const MEDITERRANEAN: DietTag[] = ["halal", "mediterranean"];
+const SIXTEEN_EIGHT: DietTag[] = ["halal", "time-restricted"];
+const WINDOW = "12:00–20:00";
 
 export const DIET_DAYS: readonly DietDay[] = [
   // ---- Cut: high protein, high volume, lean sources --------------------------
@@ -268,6 +343,236 @@ export const DIET_DAYS: readonly DietDay[] = [
     ],
   },
 
+  // ---- Keto: carbohydrate from vegetables, nuts and dairy only -----------------
+  // Written at 20-35 g of carbohydrate so they stay under the ISSN's ~50 g even
+  // scaled up for a larger target. No vegan keto: without soy-protein products
+  // there is no way to reach a training protein intake at that carbohydrate.
+  {
+    id: "keto-cut-fish-chicken",
+    goal: "cut",
+    name: "Keto: chicken & salmon",
+    summary: "Eggs and spinach, a chicken and avocado salad, skyr with walnuts, salmon with broccoli.",
+    tags: HALAL,
+    meals: [
+      { slot: "breakfast", name: "Eggs with spinach", items: [egg(3), i("G211100", 100), i("Q120000", 10)] },
+      {
+        slot: "lunch",
+        name: "Chicken, avocado and rocket salad",
+        items: [i("V416100", 200), i("F502100", 100), i("G130100", 50), i("G520100", 150), i("Q120000", 10)],
+      },
+      { slot: "snack", name: "Skyr with walnuts", items: [i("M710100", 150), i("H120100", 20)] },
+      { slot: "dinner", name: "Salmon and broccoli", items: [i("T410100", 180), i("G312100", 250), i("Q120000", 10)] },
+    ],
+  },
+  {
+    id: "keto-cut-tofu-halloumi",
+    goal: "cut",
+    name: "Keto: tofu & halloumi",
+    summary: "Vegetarian keto: eggs, tofu with broccoli, skyr, and grilled halloumi with a tomato salad.",
+    tags: VEGETARIAN,
+    meals: [
+      { slot: "breakfast", name: "Eggs with spinach", items: [egg(3), i("G211100", 100), i("Q120000", 8)] },
+      { slot: "lunch", name: "Tofu and broccoli", items: [i("H861000", 250), i("G312100", 250), i("Q230000", 10)] },
+      { slot: "snack", name: "Skyr with walnuts", items: [i("M710100", 200), i("H120100", 15)] },
+      {
+        slot: "dinner",
+        name: "Halloumi with tomato, cucumber and rocket",
+        items: [i("M524500", 100), i("G130100", 50), i("G561100", 100), i("G520100", 150), i("Q120000", 8)],
+      },
+    ],
+  },
+  {
+    id: "keto-maintain-thigh-beef",
+    goal: "maintain",
+    name: "Keto: chicken thigh & beef",
+    summary: "A mushroom and Gouda omelette, chicken thighs with cauliflower, macadamias, beef rump with aubergine.",
+    tags: HALAL,
+    meals: [
+      { slot: "breakfast", name: "Mushroom and Gouda omelette", items: [egg(3), i("K701100", 100), i("M402500", 30), i("Q120000", 10)] },
+      { slot: "lunch", name: "Chicken thighs with roast cauliflower", items: [i("V4A5100", 250), i("G311100", 250), i("Q120000", 10)] },
+      { slot: "snack", name: "Macadamia nuts", items: [i("H190100", 30)] },
+      {
+        slot: "dinner",
+        name: "Beef rump, avocado and aubergine",
+        items: [i("U284100", 200), i("G130100", 50), i("F502100", 100), i("G510100", 200), i("Q120000", 15)],
+      },
+    ],
+  },
+  {
+    id: "keto-maintain-tofu-halloumi",
+    goal: "maintain",
+    name: "Keto: tofu, quark & halloumi",
+    summary: "Vegetarian keto: an omelette, tofu with cauliflower, quark and macadamias, halloumi with aubergine.",
+    tags: VEGETARIAN,
+    meals: [
+      { slot: "breakfast", name: "Mushroom and Gouda omelette", items: [egg(3), i("K701100", 100), i("M402500", 30), i("Q120000", 10)] },
+      { slot: "lunch", name: "Tofu with roast cauliflower", items: [i("H861000", 250), i("G311100", 250), i("Q230000", 12)] },
+      { slot: "snack", name: "Quark with macadamias", items: [i("M713500", 150), i("H190100", 30)] },
+      {
+        slot: "dinner",
+        name: "Halloumi, avocado and aubergine",
+        items: [i("M524500", 120), i("F502100", 100), i("G510100", 200), i("Q120000", 12)],
+      },
+    ],
+  },
+  {
+    id: "keto-bulk-salmon-beef",
+    goal: "bulk",
+    name: "Keto: salmon & beef",
+    summary: "A four-egg breakfast, salmon with broccoli, macadamias and skyr, beef rump with avocado.",
+    tags: HALAL,
+    meals: [
+      { slot: "breakfast", name: "Eggs, spinach and Gouda", items: [egg(4), i("G211100", 100), i("M402500", 40), i("Q120000", 10)] },
+      { slot: "lunch", name: "Salmon and broccoli", items: [i("T410100", 250), i("G312100", 250), i("Q120000", 15)] },
+      { slot: "snack", name: "Skyr with macadamias", items: [i("M710100", 150), i("H190100", 40)] },
+      {
+        slot: "dinner",
+        name: "Beef rump, avocado and courgette",
+        items: [i("U284100", 250), i("F502100", 150), i("G582100", 200), i("Q120000", 20)],
+      },
+    ],
+  },
+  {
+    id: "keto-bulk-tofu-halloumi",
+    goal: "bulk",
+    name: "Keto: tofu, quark & halloumi",
+    summary: "Vegetarian keto surplus: eggs and Gouda, a big tofu lunch, quark with macadamias, halloumi and avocado.",
+    tags: VEGETARIAN,
+    meals: [
+      { slot: "breakfast", name: "Eggs, spinach and Gouda", items: [egg(4), i("G211100", 100), i("M402500", 40), i("Q120000", 10)] },
+      { slot: "lunch", name: "Tofu and broccoli", items: [i("H861000", 300), i("G312100", 250), i("Q230000", 15)] },
+      { slot: "snack", name: "Quark with macadamias", items: [i("M713500", 200), i("H190100", 40)] },
+      {
+        slot: "dinner",
+        name: "Halloumi, avocado and courgette",
+        items: [i("M524500", 150), i("F502100", 150), i("G582100", 200), i("Q120000", 15)],
+      },
+    ],
+  },
+
+  // ---- 16:8: the same food in an eight-hour window -----------------------------
+  // The ISSN finds no body-composition advantage over eating the same amount
+  // across the day; it is here for those who find skipping breakfast easier.
+  {
+    id: "if-cut-chicken-cod",
+    goal: "cut",
+    name: "16:8: chicken & cod",
+    summary: "No breakfast. Chicken and rice at noon, skyr in the afternoon, cod with potatoes before eight.",
+    tags: SIXTEEN_EIGHT,
+    window: WINDOW,
+    meals: [
+      { slot: "lunch", name: "Chicken, rice and broccoli", items: [i("V416100", 200), i("C352000", 90), i("G312100", 200), i("Q120000", 8)] },
+      { slot: "snack", name: "Skyr, blueberries and an apple", items: [i("M710100", 250), i("F304100", 100), i("F110100", 150)] },
+      {
+        slot: "dinner",
+        name: "Cod with potatoes and pepper",
+        items: [i("T204100", 220), i("K110100", 250), i("G543100", 150), i("Q120000", 8)],
+      },
+    ],
+  },
+  {
+    id: "if-maintain-beef-salmon",
+    goal: "maintain",
+    name: "16:8: beef & salmon",
+    summary: "No breakfast. Beef with chickpea couscous, skyr with banana and almonds, salmon with sweet potato.",
+    tags: SIXTEEN_EIGHT,
+    window: WINDOW,
+    meals: [
+      {
+        slot: "lunch",
+        name: "Beef with chickpea couscous",
+        items: [i("U284100", 180), i("C119200", 90), i("H720902", 120), i("G543100", 150), i("Q120000", 12)],
+      },
+      { slot: "snack", name: "Skyr with banana and almonds", items: [i("M710100", 250), i("F503100", 120), i("H210100", 20)] },
+      { slot: "dinner", name: "Salmon, sweet potato and broccoli", items: [i("T410100", 170), i("K420100", 300), i("G312100", 200), i("Q120000", 8)] },
+    ],
+  },
+  {
+    id: "if-bulk-chicken-beef",
+    goal: "bulk",
+    name: "16:8: chicken & beef",
+    summary: "No breakfast, a big surplus in three meals: chicken and rice, porridge with peanut butter, beef with potatoes.",
+    tags: SIXTEEN_EIGHT,
+    window: WINDOW,
+    meals: [
+      { slot: "lunch", name: "Chicken, rice and broccoli", items: [i("V416100", 230), i("C352000", 130), i("G312100", 200), i("Q120000", 15)] },
+      {
+        slot: "snack",
+        name: "Porridge with banana and peanut butter",
+        items: [i("C133000", 90), i("M113200", 300), i("F503100", 120), i("H110800", 30)],
+      },
+      { slot: "dinner", name: "Beef rump, potatoes and courgette", items: [i("U284100", 220), i("K110100", 450), i("G582100", 200), i("Q120000", 15)] },
+    ],
+  },
+
+  // ---- Mediterranean: olive oil, fish, pulses, vegetables, nuts -------------------
+  {
+    id: "med-cut-fish-chickpeas",
+    goal: "cut",
+    name: "Mediterranean: saithe & sardines",
+    summary: "Yoghurt with berries, a saithe and chickpea bulgur salad, spinach with feta, sardines with grilled vegetables.",
+    tags: MEDITERRANEAN,
+    meals: [
+      { slot: "breakfast", name: "Yoghurt, blueberries and walnuts", items: [i("M141300", 200), i("F304100", 100), i("H120100", 15)] },
+      {
+        slot: "lunch",
+        name: "Saithe with chickpea and bulgur salad",
+        items: [i("T207100", 260), i("H720902", 120), i("C119100", 50), i("G561100", 150), i("G520100", 150), i("Q120000", 10)],
+      },
+      { slot: "snack", name: "Spinach with feta and an apple", items: [i("G211100", 50), i("M012200", 30), i("F110100", 150)] },
+      {
+        slot: "dinner",
+        name: "Sardines, courgette and aubergine",
+        items: [i("T105100", 200), i("G582100", 200), i("G510100", 150), i("Q120000", 8)],
+      },
+    ],
+  },
+  {
+    id: "med-maintain-lentils-salmon",
+    goal: "maintain",
+    name: "Mediterranean: lentils & salmon",
+    summary: "Yoghurt and oats, a red-lentil bulgur salad with feta, dates and almonds, salmon with potatoes.",
+    tags: MEDITERRANEAN,
+    meals: [
+      {
+        slot: "breakfast",
+        name: "Yoghurt with oats, blueberries and walnuts",
+        items: [i("M141300", 200), i("C133000", 50), i("F304100", 100), i("H120100", 20)],
+      },
+      {
+        slot: "lunch",
+        name: "Red lentil and bulgur salad with feta",
+        items: [i("H730000", 80), i("C119100", 60), i("G561100", 150), i("G520100", 100), i("M012200", 40), i("Q120000", 15)],
+      },
+      { slot: "snack", name: "Dates and almonds", items: [i("F504400", 30), i("H210100", 15)] },
+      { slot: "dinner", name: "Salmon, potatoes and broccoli", items: [i("T410100", 170), i("K110100", 250), i("G312100", 200), i("Q120000", 12)] },
+    ],
+  },
+  {
+    id: "med-bulk-chicken-mackerel",
+    goal: "bulk",
+    name: "Mediterranean: chicken & mackerel",
+    summary: "Yoghurt with oats and banana, chicken couscous with chickpeas, hummus on rye, mackerel with potatoes.",
+    tags: MEDITERRANEAN,
+    meals: [
+      {
+        slot: "breakfast",
+        name: "Yoghurt with oats, banana and walnuts",
+        items: [i("M141300", 250), i("C133000", 80), i("F503100", 120), i("H120100", 25)],
+      },
+      {
+        slot: "lunch",
+        name: "Chicken couscous with chickpeas",
+        items: [i("V416100", 200), i("C119200", 120), i("H720902", 150), i("G543100", 150), i("Q120000", 20)],
+      },
+      { slot: "snack", name: "Hummus on rye", items: [i("B121000", 80), i("H960000", 50)] },
+      {
+        slot: "dinner",
+        name: "Mackerel, potatoes and aubergine",
+        items: [i("T107100", 200), i("K110100", 400), i("G510100", 150), i("Q120000", 15)],
+      },
+    ],
+  },
 ];
 
 /** The goal whose days fit a phase. Sedentary eats at maintenance. */

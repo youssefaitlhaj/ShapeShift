@@ -9,6 +9,7 @@ import {
   type DietTag,
   dietGoalFor,
   filterDays,
+  macroStyles,
   mealFromScaled,
   roundPortion,
   scaleDay,
@@ -137,12 +138,17 @@ const REF = { weightKg: 80, leanMassKg: 66 };
 const TARGET: Record<DietGoal, number> = { cut: 1900, maintain: 2450, bulk: 2950 };
 
 describe("the sample diets", () => {
-  it("has three days per goal: regular, vegetarian and vegan, all halal", () => {
+  it("covers every goal with every dietary tag and every style, all halal", () => {
     for (const goal of ["cut", "maintain", "bulk"] as const) {
-      const days = DIET_DAYS.filter((d) => d.goal === goal);
-      expect(days).toHaveLength(3);
-      for (const tags of [[], ["vegetarian"], ["vegan"]] as DietTag[][]) {
+      for (const tags of [[], ["vegetarian"], ["vegan"], ["mediterranean"], ["time-restricted"]] as DietTag[][]) {
         expect(filterDays(DIET_DAYS, goal, ["halal", ...tags]).length, `${goal} ${tags}`).toBeGreaterThan(0);
+      }
+      // Macro styles are read off the numbers, at the reference target.
+      const styles = new Set(
+        DIET_DAYS.filter((d) => d.goal === goal).flatMap((d) => macroStyles(scaleDay(d, BY_CODE, TARGET[goal]).nutrients)),
+      );
+      for (const style of ["high-protein", "low-carb", "keto", "low-fat"] as const) {
+        expect(styles.has(style), `${goal} ${style}`).toBe(true);
       }
     }
     expect(DIET_DAYS.every((d) => d.tags.includes("halal"))).toBe(true);
@@ -197,10 +203,17 @@ describe("the sample diets", () => {
         expect(scaled.nutrients.proteinG, day.id).toBeGreaterThan(floor);
       });
 
-      it("keeps fat at a sensible share", () => {
+      const keto = day.id.startsWith("keto-");
+
+      it(keto ? "is keto by the ISSN's definition at this size" : "keeps fat at a sensible share", () => {
+        if (keto) {
+          expect(macroStyles(scaled.nutrients), day.id).toContain("keto");
+          return;
+        }
         const share = (scaled.nutrients.fatG * 9) / scaled.nutrients.kcal;
         expect(share).toBeGreaterThan(0.15);
-        expect(share).toBeLessThan(0.4);
+        // Olive oil is the point of a Mediterranean day; its fat runs a little higher.
+        expect(share).toBeLessThan(day.tags.includes("mediterranean") ? 0.45 : 0.4);
       });
 
       it("copies into meals the server accepts", () => {
@@ -211,6 +224,39 @@ describe("the sample diets", () => {
       });
     });
   }
+
+  it("keeps 16:8 days inside their window: no breakfast, and the window stated", () => {
+    for (const day of DIET_DAYS.filter((d) => d.tags.includes("time-restricted"))) {
+      expect(day.window, day.id).toMatch(/^\d{2}:\d{2}–\d{2}:\d{2}$/);
+      expect(day.meals.map((m) => m.slot), day.id).not.toContain("breakfast");
+    }
+  });
+
+  it("cooks Mediterranean days in olive oil, with fish or pulses", () => {
+    for (const day of DIET_DAYS.filter((d) => d.tags.includes("mediterranean"))) {
+      const codes = day.meals.flatMap((m) => m.items.map((i) => i.code));
+      expect(codes, day.id).toContain("Q120000");
+      expect(codes.some((c) => /^T|^H7/.test(c)), day.id).toBe(true);
+    }
+  });
+
+  it("applies the ISSN thresholds exactly", () => {
+    const day = (proteinG: number, carbsG: number, fatG: number) => ({
+      kcal: proteinG * 4 + carbsG * 4 + fatG * 9,
+      proteinG,
+      carbsG,
+      fatG,
+      fiberG: 0,
+    });
+    // 2,000 kcal: 125 g protein is exactly 25%; 200 g carbs exactly 40%; 50 g exactly the keto cap.
+    expect(macroStyles(day(125, 200, (2000 - 1300) / 9))).toEqual(expect.arrayContaining(["high-protein", "low-carb"]));
+    expect(macroStyles(day(124, 200, (2000 - 1296) / 9))).not.toContain("high-protein");
+    expect(macroStyles(day(150, 50, (2000 - 800) / 9))).toContain("keto");
+    // 50 g of carbs at 1,200 kcal is 16.7% of energy -- under 50 g but not keto.
+    expect(macroStyles(day(100, 50, (1200 - 600) / 9))).not.toContain("keto");
+    expect(macroStyles(day(150, 250, (2000 - 1600) / 9))).toContain("low-fat");
+    expect(macroStyles({ kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fiberG: 0 })).toEqual([]);
+  });
 
   it("treats a sedentary phase as maintenance", () => {
     expect(dietGoalFor("sedentary")).toBe("maintain");

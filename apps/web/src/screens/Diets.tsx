@@ -9,11 +9,15 @@ import {
   DIET_GOAL_LABEL,
   DIET_SOURCES,
   DIET_TAG_LABEL,
+  DIET_TAG_RULE,
   type DietGoal,
+  type DietLabel,
   type DietTag,
+  type MacroStyle,
   type ScaledDay,
   dietGoalFor,
   filterDays,
+  macroStyles,
   mealFromScaled,
   scaleDay,
 } from "../lib/diets.js";
@@ -22,7 +26,11 @@ import { SLOT_LABEL, grams, kcal, localToday } from "../lib/nutrition.js";
 import type { Phase, ReadyProfile } from "../storage/types.js";
 
 const newId = () => crypto.randomUUID();
-const TAGS: DietTag[] = ["halal", "vegetarian", "vegan"];
+/** Who can eat it. */
+const DIETARY: DietTag[] = ["halal", "vegetarian", "vegan"];
+/** How it eats: macro styles read off the numbers, and the two written-in patterns. */
+const STYLES: DietLabel[] = ["high-protein", "low-carb", "keto", "low-fat", "mediterranean", "time-restricted"];
+const MACRO: ReadonlySet<DietLabel> = new Set<MacroStyle>(["high-protein", "low-carb", "keto", "low-fat"]);
 
 /**
  * Sample days of eating for each goal, sized to your own target.
@@ -35,7 +43,7 @@ export function Diets({ profile, phase }: { profile: ReadyProfile; phase: Phase 
   const { latest, saveMeals } = useData();
   const navigate = useNavigate();
   const [goal, setGoal] = useState<DietGoal | "">(dietGoalFor(phase.goal));
-  const [tags, setTags] = useState<DietTag[]>([]);
+  const [tags, setTags] = useState<DietLabel[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [foods, setFoods] = useState<Map<string, Food> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,12 +56,16 @@ export function Diets({ profile, phase }: { profile: ReadyProfile; phase: Phase 
   }, []);
 
   const targets = useMemo(() => (latest === null ? null : derive(profile, phase, latest)), [profile, phase, latest]);
-  const days = useMemo(() => filterDays(DIET_DAYS, goal, tags), [goal, tags]);
+  // Written-in tags filter before scaling; macro styles only after, since
+  // whether a day is keto depends on the size it is shown at.
+  const written = tags.filter((t): t is DietTag => !MACRO.has(t));
+  const wanted = tags.filter((t): t is MacroStyle => MACRO.has(t));
+  const candidates = useMemo(() => filterDays(DIET_DAYS, goal, written), [goal, written.join()]);
 
   const scaled = useMemo(() => {
     if (foods === null) return new Map<string, ScaledDay>();
     return new Map(
-      days.map((d) => {
+      candidates.map((d) => {
         // Scaled to your target when the goal matches your phase; a cut day
         // viewed during a bulk is shown at its own size, since your bulk
         // target isn't what that day was written for.
@@ -65,9 +77,15 @@ export function Diets({ profile, phase }: { profile: ReadyProfile; phase: Phase 
         }
       }),
     );
-  }, [days, foods, targets, phase.goal]);
+  }, [candidates, foods, targets, phase.goal]);
 
-  function toggleTag(tag: DietTag) {
+  const styled = new Map([...scaled].map(([id, s]) => [id, macroStyles(s.nutrients)]));
+  const days = candidates.filter((d) => {
+    const own = styled.get(d.id);
+    return own !== undefined && wanted.every((w) => own.includes(w));
+  });
+
+  function toggleTag(tag: DietLabel) {
     setTags((t) => (t.includes(tag) ? t.filter((x) => x !== tag) : [...t, tag]));
   }
 
@@ -98,16 +116,39 @@ export function Diets({ profile, phase }: { profile: ReadyProfile; phase: Phase 
             ))}
           </div>
         </div>
-        <div className="field">
-          <span className="legend">Only show</span>
-          <div className="chips">
-            {TAGS.map((t) => (
-              <button key={t} type="button" className="chip" aria-pressed={tags.includes(t)} onClick={() => toggleTag(t)}>
-                {DIET_TAG_LABEL[t]}
-              </button>
-            ))}
+        {(
+          [
+            ["Dietary", DIETARY],
+            ["Style", STYLES],
+          ] as const
+        ).map(([caption, labels]) => (
+          <div className="field" key={caption}>
+            <span className="legend">{caption}</span>
+            <div className="chips">
+              {labels.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  className="chip"
+                  title={DIET_TAG_RULE[t]}
+                  aria-pressed={tags.includes(t)}
+                  onClick={() => toggleTag(t)}
+                >
+                  {DIET_TAG_LABEL[t]}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        ))}
+        {tags.length > 0 && (
+          <ul className="rule-list">
+            {tags.map((t) => (
+              <li key={t}>
+                <strong>{DIET_TAG_LABEL[t]}</strong> — {DIET_TAG_RULE[t]}
+              </li>
+            ))}
+          </ul>
+        )}
         <p className="source" style={{ margin: 0 }}>
           {targets === null ? (
             <>
@@ -138,7 +179,11 @@ export function Diets({ profile, phase }: { profile: ReadyProfile; phase: Phase 
       {foods !== null && days.length === 0 && (
         <div className="card empty">
           <h2>Nothing matches</h2>
-          <p>Every goal has a regular, a vegetarian and a vegan day — try another goal.</p>
+          <p>
+            No day for this goal fits every filter you chose
+            {wanted.includes("keto") ? " — keto days only count as keto while they stay under 50 g of carbohydrate at your size" : ""}.
+            Remove a filter or try another goal.
+          </p>
         </div>
       )}
 
@@ -160,12 +205,13 @@ export function Diets({ profile, phase }: { profile: ReadyProfile; phase: Phase 
               </div>
             </div>
             <div className="program-tags">
-              {day.tags.map((t) => (
-                <span key={t} className="pill" data-tag={t}>
+              {[...day.tags, ...(styled.get(day.id) ?? [])].map((t) => (
+                <span key={t} className="pill" data-tag={t} title={DIET_TAG_RULE[t]}>
                   {DIET_TAG_LABEL[t]}
                 </span>
               ))}
               <span className="pill">{day.meals.length} meals</span>
+              {day.window !== undefined && <span className="pill">Eat {day.window}</span>}
             </div>
             <p className="chart-note" style={{ margin: 0 }}>
               {day.summary}
