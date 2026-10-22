@@ -12,6 +12,7 @@ import { Nutrition } from "./screens/Nutrition.js";
 import { Onboarding } from "./screens/Onboarding.js";
 import { ProfileScreen } from "./screens/ProfileScreen.js";
 import { Settings } from "./screens/Settings.js";
+import { Sources } from "./screens/Sources.js";
 import { Phases } from "./screens/Phases.js";
 import { ActiveWorkout } from "./screens/ActiveWorkout.js";
 import { PlanEditor } from "./screens/PlanEditor.js";
@@ -382,13 +383,26 @@ export function App() {
               </>
             }
           />
+          <Route
+            path="/sources"
+            element={
+              <>
+                <PageHead
+                  title="Sources & disclaimer"
+                  lead="Where every number in ShapeShift comes from — and why none of them should be taken as exact."
+                />
+                <Sources />
+              </>
+            }
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </ErrorBoundary>
 
         <p className="disclaimer">
-          These are population-level estimates, not medical advice or diagnosis. Circumference-based
-          body fat carries roughly ±3–4% error against hydrostatic weighing.
+          Every figure here is an estimate from published equations and food data, and may not be correct for you —
+          circumference body fat alone carries roughly ±3–4% error. Not medical advice or diagnosis.{" "}
+          <Link to="/sources">Sources &amp; full disclaimer</Link>
         </p>
       </main>
     </>

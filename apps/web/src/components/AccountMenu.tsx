@@ -87,6 +87,9 @@ export function AccountMenu() {
           <Link className="account-item" role="menuitem" to="/settings" onClick={close}>
             Settings
           </Link>
+          <Link className="account-item" role="menuitem" to="/sources" onClick={close}>
+            Sources &amp; disclaimer
+          </Link>
           <button
             type="button"
             className="account-item"
