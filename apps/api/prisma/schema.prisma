@@ -29,12 +29,16 @@ model User {
   passwordHash String
   createdAt    DateTime @default(now())
 
-  profile  Profile?
-  phases   Phase[]
-  entries  Entry[]
-  sessions Session[]
-  plans    TrainingPlan[]
-  workouts Workout[]
+  profile       Profile?
+  phases        Phase[]
+  entries       Entry[]
+  sessions      Session[]
+  plans         TrainingPlan[]
+  workouts      Workout[]
+  meals         Meal[]
+  savedMeals    SavedMeal[]
+  favoriteFoods FavoriteFood[]
+  mealPhotos    MealPhoto[]
 }
 
 /// A logged-in session.
@@ -176,6 +180,86 @@ model Workout {
 
   updatedAt DateTime  @default(now()) @updatedAt
   deletedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Something eaten: one food, or a plate of several.
+model Meal {
+  id      String  @id @default(uuid())
+  userId  String
+  /// ISO calendar date, as text -- see Entry.recordedAt.
+  eatenOn String
+  /// breakfast | lunch | dinner | snack
+  slot    String
+  name    String?
+  /// The photo, if one was taken. Not a foreign key: the photo is uploaded on
+  /// its own, and may arrive before or after the meal that points at it.
+  photoId String?
+  notes   String?
+
+  /// The foods, each with its composition per 100 g and grams eaten. JSON for
+  /// the same reason as Workout.exercises.
+  items Json
+
+  updatedAt DateTime  @default(now()) @updatedAt
+  deletedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A meal kept to log again: "my usual breakfast".
+model SavedMeal {
+  id     String @id @default(uuid())
+  userId String
+  name   String
+  items  Json
+
+  updatedAt DateTime  @default(now()) @updatedAt
+  deletedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A starred food, stored whole so it can be logged offline.
+model FavoriteFood {
+  id           String  @id @default(uuid())
+  userId       String
+  /// bls | off
+  source       String
+  /// BLS code or barcode.
+  code         String
+  name         String
+  brand        String?
+  per100g      Json
+  servingLabel String?
+  servingGrams Float?
+
+  updatedAt DateTime  @default(now()) @updatedAt
+  deletedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A meal photo, downscaled in the browser before upload.
+///
+/// Kept out of Meal and out of /sync: a snapshot carrying every photo ever
+/// taken would grow without bound, so photos travel on their own routes and
+/// only when a screen actually shows one.
+model MealPhoto {
+  id        String   @id
+  userId    String
+  /// A data URL, like Profile.avatar.
+  data      String
+  createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

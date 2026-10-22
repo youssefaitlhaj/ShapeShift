@@ -203,6 +203,94 @@ export const workoutSchema = z.object({
 });
 
 /*
+ * Nutrition.
+ *
+ * Like workouts, meals carry their foods as a nested list stored as JSON, and
+ * the same rule holds: every level is capped and every number bounded to what a
+ * food or a plate could actually contain.
+ */
+const grams = z.number().min(0).max(5000);
+
+export const nutrientsSchema = z.object({
+  kcal: z.number().min(0).max(20_000),
+  proteinG: grams,
+  carbsG: grams,
+  fatG: grams,
+  fiberG: grams,
+});
+
+/** Composition per 100 g can't exceed 100 g of anything, or ~900 kcal of pure fat. */
+const per100gSchema = z.object({
+  kcal: z.number().min(0).max(1000),
+  proteinG: z.number().min(0).max(100),
+  carbsG: z.number().min(0).max(100),
+  fatG: z.number().min(0).max(100),
+  fiberG: z.number().min(0).max(100),
+});
+
+const foodName = z.string().trim().min(1).max(160);
+const brand = z.string().trim().max(120).optional();
+const foodCode = z.string().trim().min(1).max(40);
+
+export const mealItemSchema = z
+  .object({
+    id: z.string().uuid(),
+    name: foodName,
+    brand,
+    source: z.enum(["bls", "off", "quick"]),
+    code: foodCode.optional(),
+    grams: z.number().positive().max(5000).optional(),
+    per100g: per100gSchema.optional(),
+    nutrients: nutrientsSchema.optional(),
+  })
+  // A food needs its composition and portion; a quick-add needs its totals.
+  // Either half missing would make the item add nothing to the day, silently.
+  .refine(
+    (i) => (i.source === "quick" ? i.nutrients !== undefined : i.per100g !== undefined && i.grams !== undefined),
+    "A food needs its grams and values per 100 g; a quick-add needs its totals.",
+  );
+
+const mealItems = z.array(mealItemSchema).max(60);
+
+export const mealSchema = z.object({
+  id: z.string().uuid(),
+  eatenOn: isoDate,
+  slot: z.enum(["breakfast", "lunch", "dinner", "snack"]),
+  name: z.string().trim().min(1).max(80).optional(),
+  photoId: z.string().uuid().optional(),
+  notes: z.string().max(1000).optional(),
+  items: mealItems,
+});
+
+export const savedMealSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().trim().min(1).max(80),
+  items: mealItems.min(1),
+});
+
+export const favoriteFoodSchema = z.object({
+  id: z.string().uuid(),
+  source: z.enum(["bls", "off"]),
+  code: foodCode,
+  name: foodName,
+  brand,
+  per100g: per100gSchema,
+  servingLabel: z.string().trim().max(60).optional(),
+  servingGrams: z.number().positive().max(5000).optional(),
+});
+
+/**
+ * A meal photo: a downscaled WebP or JPEG, inlined as a data URL like the
+ * avatar. Capped so one table can't become the place a database fills up.
+ */
+export const mealPhotoSchema = z.object({
+  data: z
+    .string()
+    .max(400_000, "That photo is too large.")
+    .regex(/^data:image\/(jpeg|webp);base64,/, "Unsupported image format."),
+});
+
+/*
  * Sync payloads.
  *
  * A pushed record carries its tombstone state but NOT its updatedAt: the server
@@ -220,5 +308,12 @@ export const syncPushSchema = z.object({
   workouts: z
     .array(workoutSchema.extend({ deleted: z.boolean().optional() }))
     .max(5000)
+    .default([]),
+  // Defaulted for clients built before nutrition, as with training.
+  meals: z.array(mealSchema.extend({ deleted: z.boolean().optional() })).max(20_000).default([]),
+  savedMeals: z.array(savedMealSchema.extend({ deleted: z.boolean().optional() })).max(500).default([]),
+  favoriteFoods: z
+    .array(favoriteFoodSchema.extend({ deleted: z.boolean().optional() }))
+    .max(1000)
     .default([]),
 });

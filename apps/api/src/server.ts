@@ -17,6 +17,9 @@ import {
   credentialsSchema,
   loginSchema,
   entrySchema,
+  favoriteFoodSchema,
+  mealPhotoSchema,
+  mealSchema,
   passwordChangeSchema,
   phaseSchema,
   planSchema,
@@ -24,7 +27,9 @@ import {
   workoutSchema,
   profileSchema,
   registerSchema,
+  savedMealSchema,
 } from "./schemas.ts";
+import { UpstreamError, isBarcode, productByBarcode, searchProducts } from "./openFoodFacts.ts";
 
 const IS_PROD = process.env["NODE_ENV"] === "production";
 
@@ -548,6 +553,226 @@ app.delete("/workouts/:id", async (request, reply) => {
   return { ok: true };
 });
 
+// ---- Nutrition -------------------------------------------------------------
+
+const mealFields = {
+  id: true,
+  eatenOn: true,
+  slot: true,
+  name: true,
+  photoId: true,
+  notes: true,
+  items: true,
+} as const;
+
+const savedMealFields = { id: true, name: true, items: true } as const;
+
+const favoriteFoodFields = {
+  id: true,
+  source: true,
+  code: true,
+  name: true,
+  brand: true,
+  per100g: true,
+  servingLabel: true,
+  servingGrams: true,
+} as const;
+
+app.get("/meals", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  return prisma.meal.findMany({
+    where: { userId, deletedAt: null },
+    // Same-day meals in the order they were logged, like workouts.
+    orderBy: [{ eatenOn: "asc" }, { updatedAt: "asc" }],
+    select: mealFields,
+  });
+});
+
+app.put("/meals/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const meal = mealSchema.parse(request.body);
+
+  // Same ownership rule as PUT /phases/:id.
+  const existing = await prisma.meal.findUnique({ where: { id: meal.id } });
+  if (existing !== null && existing.userId !== userId) {
+    return reply.code(404).send({ error: "No such meal." });
+  }
+
+  const data = withNulls(mealSchema, meal);
+  if (existing === null) await prisma.meal.create({ data: { ...data, userId } });
+  else await prisma.meal.update({ where: { id: meal.id }, data: { ...data, deletedAt: null } });
+  return meal;
+});
+
+app.delete("/meals/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { id } = request.params as { id: string };
+  const meal = await prisma.meal.findFirst({ where: { id, userId, deletedAt: null } });
+  if (meal === null) return reply.code(404).send({ error: "No such meal." });
+  await prisma.$transaction([
+    prisma.meal.update({ where: { id }, data: { deletedAt: new Date() } }),
+    // A photo belongs to its meal and nothing else; it goes with it.
+    prisma.mealPhoto.deleteMany({ where: { id: meal.photoId ?? "", userId } }),
+  ]);
+  return { ok: true };
+});
+
+app.get("/saved-meals", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  return prisma.savedMeal.findMany({
+    where: { userId, deletedAt: null },
+    orderBy: { name: "asc" },
+    select: savedMealFields,
+  });
+});
+
+app.put("/saved-meals/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const meal = savedMealSchema.parse(request.body);
+  const existing = await prisma.savedMeal.findUnique({ where: { id: meal.id } });
+  if (existing !== null && existing.userId !== userId) {
+    return reply.code(404).send({ error: "No such saved meal." });
+  }
+  const data = withNulls(savedMealSchema, meal);
+  if (existing === null) await prisma.savedMeal.create({ data: { ...data, userId } });
+  else await prisma.savedMeal.update({ where: { id: meal.id }, data: { ...data, deletedAt: null } });
+  return meal;
+});
+
+app.delete("/saved-meals/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { id } = request.params as { id: string };
+  const { count } = await prisma.savedMeal.updateMany({
+    where: { id, userId, deletedAt: null },
+    data: { deletedAt: new Date() },
+  });
+  if (count === 0) return reply.code(404).send({ error: "No such saved meal." });
+  return { ok: true };
+});
+
+app.get("/favorite-foods", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  return prisma.favoriteFood.findMany({
+    where: { userId, deletedAt: null },
+    orderBy: { name: "asc" },
+    select: favoriteFoodFields,
+  });
+});
+
+app.put("/favorite-foods/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const food = favoriteFoodSchema.parse(request.body);
+  const existing = await prisma.favoriteFood.findUnique({ where: { id: food.id } });
+  if (existing !== null && existing.userId !== userId) {
+    return reply.code(404).send({ error: "No such favourite." });
+  }
+  const data = withNulls(favoriteFoodSchema, food);
+  if (existing === null) await prisma.favoriteFood.create({ data: { ...data, userId } });
+  else await prisma.favoriteFood.update({ where: { id: food.id }, data: { ...data, deletedAt: null } });
+  return food;
+});
+
+app.delete("/favorite-foods/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { id } = request.params as { id: string };
+  const { count } = await prisma.favoriteFood.updateMany({
+    where: { id, userId, deletedAt: null },
+    data: { deletedAt: new Date() },
+  });
+  if (count === 0) return reply.code(404).send({ error: "No such favourite." });
+  return { ok: true };
+});
+
+/*
+ * Meal photos.
+ *
+ * Uploaded on their own rather than inside a meal, so a sync never carries
+ * pictures and a meal can be logged offline while its photo waits. PUT is
+ * idempotent on the client-chosen id: retrying an upload that did land is a
+ * no-op rather than a duplicate.
+ */
+app.put("/photos/:id", { bodyLimit: 600_000 }, async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { id } = request.params as { id: string };
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return reply.code(400).send({ error: "Invalid photo id." });
+  const { data } = mealPhotoSchema.parse(request.body);
+
+  const existing = await prisma.mealPhoto.findUnique({ where: { id }, select: { userId: true } });
+  if (existing !== null && existing.userId !== userId) {
+    return reply.code(404).send({ error: "No such photo." });
+  }
+  if (existing === null) await prisma.mealPhoto.create({ data: { id, userId, data } });
+  else await prisma.mealPhoto.update({ where: { id }, data: { data } });
+  return { ok: true };
+});
+
+app.get("/photos/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { id } = request.params as { id: string };
+  const photo = await prisma.mealPhoto.findFirst({ where: { id, userId }, select: { data: true } });
+  if (photo === null) return reply.code(404).send({ error: "No such photo." });
+  return photo;
+});
+
+app.delete("/photos/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { id } = request.params as { id: string };
+  await prisma.mealPhoto.deleteMany({ where: { id, userId } });
+  return { ok: true };
+});
+
+/*
+ * Packaged foods, via Open Food Facts -- see openFoodFacts.ts for why these go
+ * through the server. Signed-in only, so this is not an open proxy, and limited
+ * per caller because OFF's own limits apply to this server's single address.
+ */
+const foodLimit = { rateLimit: { max: 30, timeWindow: "1 minute" } };
+
+function upstreamFailed(error: unknown, reply: FastifyReply) {
+  if (error instanceof UpstreamError) {
+    return reply.code(502).send({ error: "Open Food Facts isn't answering right now. Try again, or add it by hand." });
+  }
+  throw error;
+}
+
+app.get("/foods/product/:barcode", { config: foodLimit }, async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { barcode } = request.params as { barcode: string };
+  if (!isBarcode(barcode)) return reply.code(400).send({ error: "That isn't a barcode." });
+  try {
+    const product = await productByBarcode(barcode);
+    if (product === null) return reply.code(404).send({ error: "That product isn't in Open Food Facts yet." });
+    return product;
+  } catch (error) {
+    return upstreamFailed(error, reply);
+  }
+});
+
+app.get("/foods/search", { config: foodLimit }, async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { q } = request.query as { q?: string };
+  if (q === undefined || q.trim().length < 2) return [];
+  try {
+    return await searchProducts(q);
+  } catch (error) {
+    return upstreamFailed(error, reply);
+  }
+});
+
 /*
  * The sync surface.
  *
@@ -560,9 +785,12 @@ const syncEntryFields = { ...entryFields, updatedAt: true, deletedAt: true } as 
 const syncPhaseFields = { ...phaseFields, updatedAt: true, deletedAt: true } as const;
 const syncPlanFields = { ...planFields, updatedAt: true, deletedAt: true } as const;
 const syncWorkoutFields = { ...workoutFields, updatedAt: true, deletedAt: true } as const;
+const syncMealFields = { ...mealFields, updatedAt: true, deletedAt: true } as const;
+const syncSavedMealFields = { ...savedMealFields, updatedAt: true, deletedAt: true } as const;
+const syncFavoriteFoodFields = { ...favoriteFoodFields, updatedAt: true, deletedAt: true } as const;
 
 async function snapshot(userId: string) {
-  const [profile, phases, entries, plans, workouts] = await Promise.all([
+  const [profile, phases, entries, plans, workouts, meals, savedMeals, favoriteFoods] = await Promise.all([
     prisma.profile.findUnique({
       where: { userId },
       select: { sex: true, birthDate: true, heightCm: true, unitSystem: true, avatar: true, updatedAt: true },
@@ -575,8 +803,25 @@ async function snapshot(userId: string) {
       orderBy: [{ performedAt: "asc" }, { updatedAt: "asc" }],
       select: syncWorkoutFields,
     }),
+    prisma.meal.findMany({
+      where: { userId },
+      orderBy: [{ eatenOn: "asc" }, { updatedAt: "asc" }],
+      select: syncMealFields,
+    }),
+    prisma.savedMeal.findMany({ where: { userId }, orderBy: { name: "asc" }, select: syncSavedMealFields }),
+    prisma.favoriteFood.findMany({ where: { userId }, orderBy: { name: "asc" }, select: syncFavoriteFoodFields }),
   ]);
-  return { profile, phases, entries, plans, workouts, serverTime: new Date().toISOString() };
+  return {
+    profile,
+    phases,
+    entries,
+    plans,
+    workouts,
+    meals,
+    savedMeals,
+    favoriteFoods,
+    serverTime: new Date().toISOString(),
+  };
 }
 
 app.get("/sync", async (request, reply) => {
@@ -638,6 +883,37 @@ app.post("/sync", async (request, reply) => {
       const data = { ...withNulls(workoutSchema, fields), deletedAt: deleted === true ? new Date() : null };
       if (existing === null) await tx.workout.create({ data: { ...data, userId } });
       else await tx.workout.update({ where: { id: fields.id }, data });
+    }
+
+    for (const meal of push.meals) {
+      const { deleted, ...fields } = meal;
+      const existing = await tx.meal.findUnique({ where: { id: fields.id }, select: { userId: true } });
+      if (existing !== null && existing.userId !== userId) continue;
+      const data = { ...withNulls(mealSchema, fields), deletedAt: deleted === true ? new Date() : null };
+      if (existing === null) await tx.meal.create({ data: { ...data, userId } });
+      else await tx.meal.update({ where: { id: fields.id }, data });
+      // A meal deleted offline takes its photo with it once the deletion lands.
+      if (deleted === true && fields.photoId !== undefined) {
+        await tx.mealPhoto.deleteMany({ where: { id: fields.photoId, userId } });
+      }
+    }
+
+    for (const saved of push.savedMeals) {
+      const { deleted, ...fields } = saved;
+      const existing = await tx.savedMeal.findUnique({ where: { id: fields.id }, select: { userId: true } });
+      if (existing !== null && existing.userId !== userId) continue;
+      const data = { ...withNulls(savedMealSchema, fields), deletedAt: deleted === true ? new Date() : null };
+      if (existing === null) await tx.savedMeal.create({ data: { ...data, userId } });
+      else await tx.savedMeal.update({ where: { id: fields.id }, data });
+    }
+
+    for (const food of push.favoriteFoods) {
+      const { deleted, ...fields } = food;
+      const existing = await tx.favoriteFood.findUnique({ where: { id: fields.id }, select: { userId: true } });
+      if (existing !== null && existing.userId !== userId) continue;
+      const data = { ...withNulls(favoriteFoodSchema, fields), deletedAt: deleted === true ? new Date() : null };
+      if (existing === null) await tx.favoriteFood.create({ data: { ...data, userId } });
+      else await tx.favoriteFood.update({ where: { id: fields.id }, data });
     }
   });
 

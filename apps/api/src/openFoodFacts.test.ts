@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { favoriteFoodSchema } from "./schemas.ts";
+import { isBarcode, toProduct } from "./openFoodFacts.ts";
+
+/** Trimmed from the live record for Ritter Sport, 4000417025005. */
+const RITTER = {
+  code: "4000417025005",
+  product_name: "Ritter Sport Nugat",
+  brands: "Ritter Sport",
+  serving_size: "1 Stück (6,5 g)",
+  serving_quantity: 6.5,
+  nutriments: {
+    "energy-kcal_100g": 496,
+    "energy-kj_100g": 2069,
+    proteins_100g: 6.6,
+    carbohydrates_100g: 52,
+    fat_100g: 27,
+    fiber_100g: 6.2,
+  },
+};
+
+describe("toProduct", () => {
+  it("reads the label per 100 g", () => {
+    expect(toProduct(RITTER)).toEqual({
+      code: "4000417025005",
+      name: "Ritter Sport Nugat",
+      brand: "Ritter Sport",
+      per100g: { kcal: 496, proteinG: 6.6, carbsG: 52, fatG: 27, fiberG: 6.2 },
+      servingLabel: "1 Stück (6,5 g)",
+      servingGrams: 6.5,
+    });
+  });
+
+  it("prefers the German name", () => {
+    expect(toProduct({ ...RITTER, product_name_de: "Nugat-Schokolade" })?.name).toBe("Nugat-Schokolade");
+  });
+
+  it("converts kilojoules with the EU factor when kcal is missing", () => {
+    const { "energy-kcal_100g": _kcal, ...rest } = RITTER.nutriments;
+    expect(toProduct({ ...RITTER, nutriments: rest })?.per100g.kcal).toBe(Math.round(2069 / 4.184));
+  });
+
+  it("refuses a product with no stated energy", () => {
+    expect(toProduct({ ...RITTER, nutriments: { proteins_100g: 10 } })).toBeNull();
+  });
+
+  it("refuses values no food can have", () => {
+    expect(toProduct({ ...RITTER, nutriments: { ...RITTER.nutriments, fat_100g: 270 } })).toBeNull();
+  });
+
+  it("reads missing macros as zero and drops a serving with no weight", () => {
+    const p = toProduct({ code: "4012345678901", product_name: "Wasser", serving_size: "1 Flasche", nutriments: { "energy-kcal_100g": 0 } });
+    expect(p).toEqual({
+      code: "4012345678901",
+      name: "Wasser",
+      per100g: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fiberG: 0 },
+    });
+  });
+
+  it("produces something the server accepts as a favourite", () => {
+    const p = toProduct(RITTER)!;
+    const result = favoriteFoodSchema.safeParse({ id: crypto.randomUUID(), source: "off", ...p });
+    expect(result.success, JSON.stringify(result.error?.issues)).toBe(true);
+  });
+});
+
+describe("isBarcode", () => {
+  it("accepts EAN-8 to GTIN-14", () => {
+    expect(isBarcode("40084107")).toBe(true);
+    expect(isBarcode("4000417025005")).toBe(true);
+    expect(isBarcode("1234567")).toBe(false);
+    expect(isBarcode("40004170250x5")).toBe(false);
+  });
+});
