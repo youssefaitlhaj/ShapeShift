@@ -3377,6 +3377,23 @@ body {
   border-top: 1px dashed var(--rule);
 }
 
+.pick-foot {
+  padding: 0 12px 10px 42px;
+}
+
+.pick-lifts .food-row-sub {
+  display: block;
+}
+
+.pick-foot .btn {
+  padding: 6px 11px;
+}
+
+.pill[data-tag="halal"] {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
 @media (max-width: 560px) {
   .ingredient {
     flex-wrap: wrap;
@@ -3388,6 +3405,10 @@ body {
 
   .ingredient-figures {
     margin-left: auto;
+  }
+
+  .pick-foot {
+    padding-left: 12px;
   }
 
   .meters {

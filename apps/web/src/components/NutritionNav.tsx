@@ -3,6 +3,7 @@ import { NavLink } from "react-router-dom";
 const LINKS: ReadonlyArray<{ to: string; label: string; end?: boolean }> = [
   { to: "/nutrition", label: "Targets", end: true },
   { to: "/nutrition/log", label: "Food log" },
+  { to: "/nutrition/diets", label: "Diets" },
 ];
 
 /** The nutrition section's own tabs, drawn like the training section's. */

@@ -21,6 +21,7 @@ import { EditWorkout, WorkoutDetail } from "./screens/WorkoutDetail.js";
 import { WorkoutHistory } from "./screens/WorkoutHistory.js";
 import { TrainingNav } from "./components/TrainingNav.js";
 import { NutritionNav } from "./components/NutritionNav.js";
+import { Diets } from "./screens/Diets.js";
 import { FoodLog } from "./screens/FoodLog.js";
 import { MealEditor } from "./screens/MealEditor.js";
 import { useWorkoutDraft } from "./lib/useWorkoutDraft.js";
@@ -220,6 +221,17 @@ export function App() {
             element={
               <NutritionPage title="Meal" lead="Change a portion, add what you missed, or remove it.">
                 <MealEditor />
+              </NutritionPage>
+            }
+          />
+          <Route
+            path="/nutrition/diets"
+            element={
+              <NutritionPage
+                title="Diets"
+                lead="Sample days for cutting, maintaining and bulking — sized to your target. All halal; vegetarian and vegan marked."
+              >
+                <Diets profile={profile} phase={activePhase} />
               </NutritionPage>
             }
           />

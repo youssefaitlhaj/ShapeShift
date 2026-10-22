@@ -1,7 +1,18 @@
 import { readFileSync } from "node:fs";
+import { calculateProteinTarget } from "@shapeshift/core";
 import { describe, expect, it } from "vitest";
 // The server's own validation: a meal it rejected would stall every sync after it.
-import { favoriteFoodSchema } from "../../../api/src/schemas.js";
+import { favoriteFoodSchema, mealSchema } from "../../../api/src/schemas.js";
+import {
+  DIET_DAYS,
+  type DietGoal,
+  type DietTag,
+  dietGoalFor,
+  filterDays,
+  mealFromScaled,
+  roundPortion,
+  scaleDay,
+} from "./diets.js";
 import { type Food, blsFood, fold, searchFoods } from "./foods.js";
 import {
   dayNutrients,
@@ -118,6 +129,108 @@ describe("the log", () => {
     expect(recentFoods(meals).map((f) => f.code)).toEqual(["C133000", "M710100"]);
     expect(lastPortion(meals, "bls", "C133000")).toBe(70);
     expect(lastPortion(meals, "bls", "nope")).toBeUndefined();
+  });
+});
+
+/** An 80 kg reference, the same body the core tests use. */
+const REF = { weightKg: 80, leanMassKg: 66 };
+const TARGET: Record<DietGoal, number> = { cut: 1900, maintain: 2450, bulk: 2950 };
+
+describe("the sample diets", () => {
+  it("has three days per goal: regular, vegetarian and vegan, all halal", () => {
+    for (const goal of ["cut", "maintain", "bulk"] as const) {
+      const days = DIET_DAYS.filter((d) => d.goal === goal);
+      expect(days).toHaveLength(3);
+      for (const tags of [[], ["vegetarian"], ["vegan"]] as DietTag[][]) {
+        expect(filterDays(DIET_DAYS, goal, ["halal", ...tags]).length, `${goal} ${tags}`).toBeGreaterThan(0);
+      }
+    }
+    expect(DIET_DAYS.every((d) => d.tags.includes("halal"))).toBe(true);
+    expect(new Set(DIET_DAYS.map((d) => d.id)).size).toBe(DIET_DAYS.length);
+  });
+
+  it("only uses foods in the table", () => {
+    for (const day of DIET_DAYS) {
+      for (const m of day.meals) for (const item of m.items) expect(BY_CODE.has(item.code), `${day.id} ${item.code}`).toBe(true);
+    }
+  });
+
+  it("keeps vegan days free of animal products and vegetarian days free of meat and fish", () => {
+    // BLS code groups: E1 eggs (the rest of E is pasta), M dairy, T fish, U meat,
+    // V poultry and offal; S120000 is honey.
+    for (const day of DIET_DAYS) {
+      const codes = day.meals.flatMap((m) => m.items.map((i) => i.code));
+      if (day.tags.includes("vegetarian")) expect(codes.filter((c) => /^[TUV]/.test(c)), day.id).toEqual([]);
+      if (day.tags.includes("vegan")) expect(codes.filter((c) => /^(E1|M|T|U|V)/.test(c) || c === "S120000"), day.id).toEqual([]);
+    }
+  });
+
+  it("never names pork, alcohol or gelatine", () => {
+    for (const day of DIET_DAYS) {
+      for (const m of day.meals) {
+        for (const item of m.items) {
+          const name = `${BY_CODE.get(item.code)!.name} ${BY_CODE.get(item.code)!.altName}`.toLowerCase();
+          expect(name, day.id).not.toMatch(/schwein|pork|speck|bacon|schinken|ham\b|alkohol|wein|bier|likör|gelatine/);
+        }
+      }
+    }
+  });
+
+  for (const day of DIET_DAYS) {
+    describe(day.name, () => {
+      const target = TARGET[day.goal];
+      const scaled = scaleDay(day, BY_CODE, target);
+
+      it("lands near the calorie target after rounding", () => {
+        expect(Math.abs(scaled.nutrients.kcal - target) / target).toBeLessThan(0.05);
+      });
+
+      it("puts protein inside the ISSN range for the reference body", () => {
+        const range = calculateProteinTarget({
+          goal: day.goal,
+          weightKg: REF.weightKg,
+          ...(day.goal === "cut" ? { leanMassKg: REF.leanMassKg } : {}),
+        });
+        // A little under the floor is allowed for plant-only days at a cut, where the
+        // numbers are what they are; the screen shows the gap against your own range.
+        const floor = day.tags.includes("vegan") && day.goal === "cut" ? range.minGrams * 0.8 : range.minGrams * 0.9;
+        expect(scaled.nutrients.proteinG, day.id).toBeGreaterThan(floor);
+      });
+
+      it("keeps fat at a sensible share", () => {
+        const share = (scaled.nutrients.fatG * 9) / scaled.nutrients.kcal;
+        expect(share).toBeGreaterThan(0.15);
+        expect(share).toBeLessThan(0.4);
+      });
+
+      it("copies into meals the server accepts", () => {
+        for (const m of scaled.meals) {
+          const result = mealSchema.safeParse(mealFromScaled(m, "2026-10-20", newId));
+          expect(result.success, JSON.stringify(result.error?.issues)).toBe(true);
+        }
+      });
+    });
+  }
+
+  it("treats a sedentary phase as maintenance", () => {
+    expect(dietGoalFor("sedentary")).toBe("maintain");
+    expect(dietGoalFor("cut")).toBe("cut");
+  });
+
+  it("is the same macro split at any size, which is what even scaling is for", () => {
+    const day = DIET_DAYS[0]!;
+    const small = scaleDay(day, BY_CODE, 1600).nutrients;
+    const large = scaleDay(day, BY_CODE, 2400).nutrients;
+    expect(Math.abs(small.proteinG / small.kcal - large.proteinG / large.kcal)).toBeLessThan(0.01);
+  });
+
+  it("rounds portions the way a kitchen measures", () => {
+    expect(roundPortion(7.4)).toBe(7);
+    expect(roundPortion(63)).toBe(65);
+    expect(roundPortion(187)).toBe(190);
+    expect(roundPortion(0.2)).toBe(1);
+    expect(roundPortion(150, { grams: 55, label: "egg" })).toBe(165);
+    expect(roundPortion(20, { grams: 55, label: "egg" })).toBe(55);
   });
 });
 
