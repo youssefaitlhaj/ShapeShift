@@ -21,6 +21,7 @@ import {
   mealTitle,
   slotForHour,
 } from "../lib/nutrition.js";
+import { readMealDraft, writeMealDraft } from "../storage/mealDrafts.js";
 import { compressPhoto, deletePhoto, savePhoto } from "../storage/photos.js";
 import type { Meal, MealItem, MealSlot } from "../storage/types.js";
 
@@ -35,32 +36,6 @@ interface Draft {
   /** The photo on screen. `data` is set only for one taken in this edit. */
   photo: { id: string; data?: string } | null;
   keep: boolean;
-}
-
-/*
- * The draft lives in sessionStorage, written as it changes. Any write anywhere
- * in the app -- starring a food in the picker, a sync arriving -- remounts every
- * screen (see SignedIn in main.tsx), and a plate of six weighed ingredients is
- * too much to lose to that. Session-scoped: it is a draft, not a record.
- */
-const draftKey = (id: string) => `shapeshift.mealDraft.${id}`;
-
-function readDraft(id: string): Draft | null {
-  try {
-    const raw = window.sessionStorage.getItem(draftKey(id));
-    return raw === null ? null : (JSON.parse(raw) as Draft);
-  } catch {
-    return null;
-  }
-}
-
-function writeDraft(id: string, draft: Draft | null): void {
-  try {
-    if (draft === null) window.sessionStorage.removeItem(draftKey(id));
-    else window.sessionStorage.setItem(draftKey(id), JSON.stringify(draft));
-  } catch {
-    // A full session store costs the safety net, not the edit.
-  }
 }
 
 /** When and which editor last unmounted -- a remount follows within moments. */
@@ -94,6 +69,10 @@ export function MealEditor() {
   const { meals, saveMeal, deleteMeal, saveSavedMeal } = useData();
   const existing = id === undefined ? undefined : meals.find((m) => m.id === id);
   const key = id ?? "new";
+  // MealEditor is only routed to when signed in; the fallback keeps the hooks unconditional.
+  const owner = user?.id ?? "signed-out";
+  const readDraft = (k: string) => readMealDraft<Draft>(owner, k);
+  const writeDraft = (k: string, d: Draft | null) => writeMealDraft(owner, k, d);
 
   const fresh = (): Draft => {
     if (existing !== undefined) return fromMeal(existing);
@@ -113,14 +92,14 @@ export function MealEditor() {
   // holding a moment ago when a write remounted it.
   const [restored, setRestored] = useState(() => {
     const saved = readDraft(key);
-    const remounted = lastUnmount?.key === key && Date.now() - lastUnmount.at < 2000;
+    const remounted = lastUnmount?.key === `${owner}.${key}` && Date.now() - lastUnmount.at < 2000;
     return saved !== null && !remounted && (saved.items.length > 0 || saved.photo !== null);
   });
   useEffect(
     () => () => {
-      lastUnmount = { key, at: Date.now() };
+      lastUnmount = { key: `${owner}.${key}`, at: Date.now() };
     },
-    [key],
+    [owner, key],
   );
   const [picking, setPicking] = useState<{ query: string } | null>(null);
   const [guesses, setGuesses] = useState<DishGuess[] | null>(null);

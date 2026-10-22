@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { ApiError, request } from "./api.js";
+import { clearMealDrafts } from "./storage/mealDrafts.js";
 
 export interface AccountUser {
   id: string;
@@ -226,6 +227,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // in the UI after someone asked to leave is the worse failure.
       if (!(error instanceof ApiError)) throw error;
     }
+    // A half-built meal must not be waiting for whoever signs in next on this tab.
+    clearMealDrafts();
     setUser(null);
     rememberSession(false);
     cacheUser(null);
