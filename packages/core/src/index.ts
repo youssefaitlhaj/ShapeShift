@@ -39,6 +39,8 @@ export {
   selectBmr,
 } from "./energy.js";
 export type { BmrResult, MifflinStJeorInput, SelectBmrInput } from "./energy.js";
+export { NO_NUTRIENTS, portionNutrients, scaleFactorToTarget, sumNutrients } from "./food.js";
+export type { Nutrients } from "./food.js";
 export { KCAL_PER_GRAM, calculateMacroTargets, calculateProteinTarget } from "./macros.js";
 export type {
   MacroTargetInput,

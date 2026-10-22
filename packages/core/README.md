@@ -20,6 +20,7 @@ Every equation here is published and cited. None are invented.
 | `calculateBmrKatchMcArdle` | `370 + 21.6·LBM` | [BMR](https://www.omnicalculator.com/health/bmr) |
 | `calculateTdee` | `BMR × activity factor` | [Activity multipliers](https://fitnessvolt.com/tdee-calculator/activity-level-guide/) |
 | `calculateProteinTarget` | ISSN Position Stand | [ISSN](https://www.tandfonline.com/doi/full/10.1186/s12970-017-0177-8) |
+| `portionNutrients` | `per100g × g / 100`; energy as the source states it (EU 1169/2011 Annex XIV factors) | [Regulation (EU) 1169/2011](https://eur-lex.europa.eu/eli/reg/2011/1169/oj) |
 | `estimateOneRepMaxEpley` | `w · (1 + r/30)`, 1–12 reps | Epley, B. (1985). *Poundage Chart*. Boyd Epley Workout |
 | `estimateOneRepMaxBrzycki` | `w · 36 / (37 − r)`, 1–12 reps | Brzycki, M. (1993). *JOPERD* 64(1), 88–90 |
 
