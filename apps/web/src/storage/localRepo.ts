@@ -1,5 +1,14 @@
 import type { Meta, Tracked, Watermarks } from "../lib/merge.js";
-import type { Entry, Phase, Profile, TrainingPlan, Workout } from "./types.js";
+import type {
+  Entry,
+  FavoriteFood,
+  Meal,
+  Phase,
+  Profile,
+  SavedMeal,
+  TrainingPlan,
+  Workout,
+} from "./types.js";
 
 /**
  * The device's own copy of one account's data.
@@ -21,6 +30,9 @@ export interface LocalSnapshot {
   entries: Tracked<Entry>[];
   plans: Tracked<TrainingPlan>[];
   workouts: Tracked<Workout>[];
+  meals: Tracked<Meal>[];
+  savedMeals: Tracked<SavedMeal>[];
+  favoriteFoods: Tracked<FavoriteFood>[];
 }
 
 /** Before any sync has happened, everything local counts as new. */
@@ -34,6 +46,9 @@ function keys(userId: string) {
     entries: `${base}.entries`,
     plans: `${base}.plans`,
     workouts: `${base}.workouts`,
+    meals: `${base}.meals`,
+    savedMeals: `${base}.savedMeals`,
+    favoriteFoods: `${base}.favoriteFoods`,
     marks: `${base}.marks`,
     draft: `${base}.workoutDraft`,
   };
@@ -96,6 +111,9 @@ export interface LocalRepo {
   saveEntry(entry: Tracked<Entry>): void;
   savePlan(plan: Tracked<TrainingPlan>): void;
   saveWorkout(workout: Tracked<Workout>): void;
+  saveMeal(meal: Tracked<Meal>): void;
+  saveSavedMeal(meal: Tracked<SavedMeal>): void;
+  saveFavoriteFood(food: Tracked<FavoriteFood>): void;
   /** Overwrites everything -- used to apply a merge result in one step. */
   replace(snapshot: LocalSnapshot): void;
   marks(): Watermarks;
@@ -118,6 +136,10 @@ export function createLocalRepo(userId: string): LocalRepo {
         // list is exactly right for them.
         plans: read<Tracked<TrainingPlan>[]>(k.plans, []),
         workouts: read<Tracked<Workout>[]>(k.workouts, []),
+        // Likewise for nutrition, on devices that cached data before it existed.
+        meals: read<Tracked<Meal>[]>(k.meals, []),
+        savedMeals: read<Tracked<SavedMeal>[]>(k.savedMeals, []),
+        favoriteFoods: read<Tracked<FavoriteFood>[]>(k.favoriteFoods, []),
       };
     },
 
@@ -141,12 +163,27 @@ export function createLocalRepo(userId: string): LocalRepo {
       write(k.workouts, upsert(read<Tracked<Workout>[]>(k.workouts, []), workout));
     },
 
+    saveMeal(meal) {
+      write(k.meals, upsert(read<Tracked<Meal>[]>(k.meals, []), meal));
+    },
+
+    saveSavedMeal(meal) {
+      write(k.savedMeals, upsert(read<Tracked<SavedMeal>[]>(k.savedMeals, []), meal));
+    },
+
+    saveFavoriteFood(food) {
+      write(k.favoriteFoods, upsert(read<Tracked<FavoriteFood>[]>(k.favoriteFoods, []), food));
+    },
+
     replace(snapshot) {
       write(k.profile, snapshot.profile);
       write(k.phases, snapshot.phases);
       write(k.entries, snapshot.entries);
       write(k.plans, snapshot.plans);
       write(k.workouts, snapshot.workouts);
+      write(k.meals, snapshot.meals);
+      write(k.savedMeals, snapshot.savedMeals);
+      write(k.favoriteFoods, snapshot.favoriteFoods);
     },
 
     marks() {
@@ -165,6 +202,9 @@ export function createLocalRepo(userId: string): LocalRepo {
         ...snapshot.entries,
         ...snapshot.plans,
         ...snapshot.workouts,
+        ...snapshot.meals,
+        ...snapshot.savedMeals,
+        ...snapshot.favoriteFoods,
       ].filter(
         (r) => r.updatedAt > local,
       ).length;

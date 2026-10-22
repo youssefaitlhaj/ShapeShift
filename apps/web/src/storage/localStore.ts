@@ -1,4 +1,14 @@
-import type { Entry, Phase, Profile, Store, TrainingPlan, Workout } from "./types.js";
+import type {
+  Entry,
+  FavoriteFood,
+  Meal,
+  Phase,
+  Profile,
+  SavedMeal,
+  Store,
+  TrainingPlan,
+  Workout,
+} from "./types.js";
 import { isLegacyProfile, migrateLegacyProfile } from "./migrate.js";
 import { entriesInPhase } from "../lib/phases.js";
 
@@ -8,6 +18,9 @@ const PHASES_KEY = "shapeshift.phases.v1";
 const ENTRIES_KEY = "shapeshift.entries.v1";
 const PLANS_KEY = "shapeshift.plans.v1";
 const WORKOUTS_KEY = "shapeshift.workouts.v1";
+const MEALS_KEY = "shapeshift.meals.v1";
+const SAVED_MEALS_KEY = "shapeshift.savedMeals.v1";
+const FAVORITE_FOODS_KEY = "shapeshift.favoriteFoods.v1";
 
 function upsertById<T extends { id: string }>(list: T[], record: T): T[] {
   const index = list.findIndex((r) => r.id === record.id);
@@ -152,5 +165,41 @@ export const localStore: Store = {
 
   async deleteWorkout(id) {
     write(WORKOUTS_KEY, read<Workout[]>(WORKOUTS_KEY, []).filter((w) => w.id !== id));
+  },
+
+  async listMeals() {
+    return [...read<Meal[]>(MEALS_KEY, [])].sort((a, b) => a.eatenOn.localeCompare(b.eatenOn));
+  },
+
+  async saveMeal(meal) {
+    write(MEALS_KEY, upsertById(read<Meal[]>(MEALS_KEY, []), meal));
+  },
+
+  async deleteMeal(id) {
+    write(MEALS_KEY, read<Meal[]>(MEALS_KEY, []).filter((m) => m.id !== id));
+  },
+
+  async listSavedMeals() {
+    return read<SavedMeal[]>(SAVED_MEALS_KEY, []);
+  },
+
+  async saveSavedMeal(meal) {
+    write(SAVED_MEALS_KEY, upsertById(read<SavedMeal[]>(SAVED_MEALS_KEY, []), meal));
+  },
+
+  async deleteSavedMeal(id) {
+    write(SAVED_MEALS_KEY, read<SavedMeal[]>(SAVED_MEALS_KEY, []).filter((m) => m.id !== id));
+  },
+
+  async listFavoriteFoods() {
+    return read<FavoriteFood[]>(FAVORITE_FOODS_KEY, []);
+  },
+
+  async saveFavoriteFood(food) {
+    write(FAVORITE_FOODS_KEY, upsertById(read<FavoriteFood[]>(FAVORITE_FOODS_KEY, []), food));
+  },
+
+  async deleteFavoriteFood(id) {
+    write(FAVORITE_FOODS_KEY, read<FavoriteFood[]>(FAVORITE_FOODS_KEY, []).filter((f) => f.id !== id));
   },
 };

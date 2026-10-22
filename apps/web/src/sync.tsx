@@ -13,6 +13,7 @@ import type { Resolution } from "./lib/merge.js";
 import { useOnline } from "./lib/useOnline.js";
 import { createLocalRepo } from "./storage/localRepo.js";
 import { createOfflineStore } from "./storage/offlineStore.js";
+import { uploadPendingPhotos } from "./storage/photos.js";
 import { type AnyConflict, type SyncPlan, applySync, conflictsOf, planSync } from "./storage/syncEngine.js";
 import type { Store } from "./storage/types.js";
 
@@ -100,6 +101,9 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
         return;
       }
       const { changed } = await applySync(repo, next, new Map());
+      // Photos travel separately from records. A failed upload is retried on
+      // the next sync and never holds the records back.
+      await uploadPendingPhotos(userId).catch(() => undefined);
       setPlan(null);
       setState("idle");
       // Only when the merge actually wrote something. Bumping unconditionally
@@ -116,7 +120,7 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
       running.current = false;
       refreshCounters();
     }
-  }, [repo, refreshCounters]);
+  }, [repo, refreshCounters, userId]);
 
   const resolve = useCallback(
     async (choices: Map<string, Resolution>, profileChoice?: Resolution) => {

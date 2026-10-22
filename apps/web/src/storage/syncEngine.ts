@@ -9,7 +9,16 @@ import {
   mergeRecords,
 } from "../lib/merge.js";
 import type { LocalRepo, LocalSnapshot } from "./localRepo.js";
-import type { Entry, Phase, Profile, TrainingPlan, Workout } from "./types.js";
+import type {
+  Entry,
+  FavoriteFood,
+  Meal,
+  Phase,
+  Profile,
+  SavedMeal,
+  TrainingPlan,
+  Workout,
+} from "./types.js";
 
 /**
  * Moving a device's copy and the server's copy back into agreement.
@@ -36,6 +45,10 @@ interface ServerSnapshot {
    */
   plans?: (TrainingPlan & ServerRecord)[];
   workouts?: (Workout & ServerRecord)[];
+  // Optional for the same reason, on a server that predates nutrition.
+  meals?: (Meal & ServerRecord)[];
+  savedMeals?: (SavedMeal & ServerRecord)[];
+  favoriteFoods?: (FavoriteFood & ServerRecord)[];
   serverTime: string;
 }
 
@@ -99,6 +112,9 @@ function visible(snapshot: LocalSnapshot): string {
     entries: list(snapshot.entries),
     plans: list(snapshot.plans),
     workouts: list(snapshot.workouts),
+    meals: list(snapshot.meals),
+    savedMeals: list(snapshot.savedMeals),
+    favoriteFoods: list(snapshot.favoriteFoods),
   });
 }
 
@@ -107,6 +123,9 @@ export interface SyncPlan {
   entries: MergePlan<Entry>;
   plans: MergePlan<TrainingPlan>;
   workouts: MergePlan<Workout>;
+  meals: MergePlan<Meal>;
+  savedMeals: MergePlan<SavedMeal>;
+  favoriteFoods: MergePlan<FavoriteFood>;
   /** Profile conflicts are folded in as a single pseudo-record. */
   profile: { local: Tracked<Profile> | null; server: Tracked<Profile> | null; conflict: boolean };
   server: ServerSnapshot;
@@ -117,7 +136,10 @@ export type AnyConflict =
   | (Conflict<Entry> & { kind: "entry" })
   | (Conflict<Phase> & { kind: "phase" })
   | (Conflict<TrainingPlan> & { kind: "plan" })
-  | (Conflict<Workout> & { kind: "workout" });
+  | (Conflict<Workout> & { kind: "workout" })
+  | (Conflict<Meal> & { kind: "meal" })
+  | (Conflict<SavedMeal> & { kind: "savedMeal" })
+  | (Conflict<FavoriteFood> & { kind: "favoriteFood" });
 
 export function conflictsOf(plan: SyncPlan): AnyConflict[] {
   return [
@@ -125,6 +147,9 @@ export function conflictsOf(plan: SyncPlan): AnyConflict[] {
     ...plan.phases.conflicts.map((c) => ({ ...c, kind: "phase" as const })),
     ...plan.plans.conflicts.map((c) => ({ ...c, kind: "plan" as const })),
     ...plan.workouts.conflicts.map((c) => ({ ...c, kind: "workout" as const })),
+    ...plan.meals.conflicts.map((c) => ({ ...c, kind: "meal" as const })),
+    ...plan.savedMeals.conflicts.map((c) => ({ ...c, kind: "savedMeal" as const })),
+    ...plan.favoriteFoods.conflicts.map((c) => ({ ...c, kind: "favoriteFood" as const })),
   ];
 }
 
@@ -153,6 +178,9 @@ export async function planSync(repo: LocalRepo): Promise<SyncPlan> {
   const serverEntries = server.entries.map(toTracked);
   const serverPlans = (server.plans ?? []).map(toTracked);
   const serverWorkouts = (server.workouts ?? []).map(toTracked);
+  const serverMeals = (server.meals ?? []).map(toTracked);
+  const serverSavedMeals = (server.savedMeals ?? []).map(toTracked);
+  const serverFavoriteFoods = (server.favoriteFoods ?? []).map(toTracked);
   const serverProfile =
     server.profile === null ? null : (stripNulls(server.profile) as Tracked<Profile>);
 
@@ -173,6 +201,9 @@ export async function planSync(repo: LocalRepo): Promise<SyncPlan> {
     entries: mergeRecords(local.entries, serverEntries, marks),
     plans: mergeRecords(local.plans, serverPlans, marks),
     workouts: mergeRecords(local.workouts, serverWorkouts, marks),
+    meals: mergeRecords(local.meals, serverMeals, marks),
+    savedMeals: mergeRecords(local.savedMeals, serverSavedMeals, marks),
+    favoriteFoods: mergeRecords(local.favoriteFoods, serverFavoriteFoods, marks),
     profile: { local: local.profile, server: serverProfile, conflict: profileConflict },
     server,
     marks,
@@ -199,6 +230,9 @@ export async function applySync(
   const entries = applyResolutions(plan.entries, choices);
   const plans = applyResolutions(plan.plans, choices);
   const workouts = applyResolutions(plan.workouts, choices);
+  const meals = applyResolutions(plan.meals, choices);
+  const savedMeals = applyResolutions(plan.savedMeals, choices);
+  const favoriteFoods = applyResolutions(plan.favoriteFoods, choices);
 
   const keepLocalProfile = plan.profile.conflict
     ? profileChoice === "local"
@@ -216,6 +250,9 @@ export async function applySync(
       entries: entries.toServer.map(toWire),
       plans: plans.toServer.map(toWire),
       workouts: workouts.toServer.map(toWire),
+      meals: meals.toServer.map(toWire),
+      savedMeals: savedMeals.toServer.map(toWire),
+      favoriteFoods: favoriteFoods.toServer.map(toWire),
     }),
   });
 
@@ -238,6 +275,13 @@ export async function applySync(
     plans: confirmed.plans === undefined ? local.plans : confirmed.plans.map(toTracked),
     workouts:
       confirmed.workouts === undefined ? local.workouts : confirmed.workouts.map(toTracked),
+    meals: confirmed.meals === undefined ? local.meals : confirmed.meals.map(toTracked),
+    savedMeals:
+      confirmed.savedMeals === undefined ? local.savedMeals : confirmed.savedMeals.map(toTracked),
+    favoriteFoods:
+      confirmed.favoriteFoods === undefined
+        ? local.favoriteFoods
+        : confirmed.favoriteFoods.map(toTracked),
   };
 
   const unresolvedIds = new Set([
@@ -245,11 +289,17 @@ export async function applySync(
     ...entries.conflicts.map((c) => c.id),
     ...plans.conflicts.map((c) => c.id),
     ...workouts.conflicts.map((c) => c.id),
+    ...meals.conflicts.map((c) => c.id),
+    ...savedMeals.conflicts.map((c) => c.id),
+    ...favoriteFoods.conflicts.map((c) => c.id),
   ]);
   next.phases = keepUnresolved(next.phases, plan.phases, unresolvedIds);
   next.entries = keepUnresolved(next.entries, plan.entries, unresolvedIds);
   next.plans = keepUnresolved(next.plans, plan.plans, unresolvedIds);
   next.workouts = keepUnresolved(next.workouts, plan.workouts, unresolvedIds);
+  next.meals = keepUnresolved(next.meals, plan.meals, unresolvedIds);
+  next.savedMeals = keepUnresolved(next.savedMeals, plan.savedMeals, unresolvedIds);
+  next.favoriteFoods = keepUnresolved(next.favoriteFoods, plan.favoriteFoods, unresolvedIds);
   if (plan.profile.conflict && profileChoice === undefined && plan.profile.local !== null) {
     next.profile = plan.profile.local;
   }

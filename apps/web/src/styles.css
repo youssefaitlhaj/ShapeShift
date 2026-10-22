@@ -43,6 +43,8 @@
   --series-lean: #1baf7a;
   --series-fat: #eb6834;
   --series-weight-soft: #2a78d61f;
+  --series-carbs: #7556d1;
+  --series-fiber: #bf3f7d;
 
   --good: #0f7a4f;
   --warn: #9a5b00;
@@ -89,6 +91,8 @@
     --series-lean: #199e70;
     --series-fat: #d95926;
     --series-weight-soft: #3987e526;
+    --series-carbs: #9a80ee;
+    --series-fiber: #df6aa3;
 
     --good: #4bbd85;
     --warn: #d9a441;
@@ -122,6 +126,8 @@
   --series-lean: #199e70;
   --series-fat: #d95926;
   --series-weight-soft: #3987e526;
+  --series-carbs: #9a80ee;
+  --series-fiber: #df6aa3;
 
   --good: #4bbd85;
   --warn: #d9a441;
@@ -2993,5 +2999,398 @@ body {
 @keyframes rest-over {
   50% {
     box-shadow: var(--shadow), 0 0 0 4px var(--brand-soft), 0 0 24px var(--brand-soft);
+  }
+}
+
+/* ---- Nutrition --------------------------------------------------------------
+ * The same instrument language: chrome stays achromatic and bronze, and the
+ * series colours appear only in the meters, where a bar is a quantity eaten.
+ */
+
+/* Meters: one bar per nutrient, filling towards its target. */
+.meters {
+  display: grid;
+  gap: 14px 22px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.meter {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.meter-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.meter-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.meter-value {
+  font-family: var(--mono);
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.meter-track {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--card-sunk);
+  border: 1px solid var(--rule);
+  overflow: hidden;
+}
+
+.meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--series-weight);
+  transition: width 240ms ease-out;
+}
+
+.meter-fill[data-series="protein"] {
+  background: var(--series-lean);
+}
+.meter-fill[data-series="carbs"] {
+  background: var(--series-carbs);
+}
+.meter-fill[data-series="fat"] {
+  background: var(--series-fat);
+}
+.meter-fill[data-series="fiber"] {
+  background: var(--series-fiber);
+}
+
+/* The protein floor inside a track scaled to the ceiling: the range is the target. */
+.meter-tick {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink-2);
+}
+
+.meter-note {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.meter-note[data-over] {
+  color: var(--warn);
+}
+
+/* A day, with a step either side. */
+.day-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.day-switch-date {
+  flex: 0 1 220px;
+  min-width: 0;
+}
+
+.day-switch .icon-btn {
+  width: 40px;
+  height: 40px;
+  font-size: 20px;
+}
+
+.meal-kcal {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.meal-list,
+.food-list,
+.ingredient-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.meal-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--card-sunk);
+}
+
+.meal-thumb {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid var(--rule);
+}
+
+.meal-row-name,
+.food-row-name,
+.ingredient-name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.food-row-sub {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.meal-row-figures,
+.food-row-figures,
+.ingredient-figures {
+  display: grid;
+  flex: none;
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.meal-row-figures span,
+.food-row-figures span,
+.ingredient-figures span {
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.food-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--card-sunk);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.food-row:hover {
+  border-color: var(--ink-3);
+  background: var(--card);
+}
+
+.food-row-figures {
+  max-width: 45%;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+.food-row-with-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The picker scrolls inside the dialog; its close button stays put. */
+.picker-modal {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(560px, calc(100vw - 24px));
+  max-height: min(88vh, calc(100dvh - 24px));
+}
+
+.picker-modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.picker-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Rows keep their content's height when the list overflows. Left to shrink,
+     the tab toggle -- overflow:hidden, so no minimum height -- collapsed to a line. */
+  grid-auto-rows: max-content;
+  align-content: start;
+}
+
+.star-btn {
+  flex: none;
+  font-size: 17px;
+}
+
+.star-btn[aria-pressed="true"] {
+  color: var(--brand);
+  border-color: var(--brand);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  padding: 6px 11px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.chip:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--brand-ink);
+}
+
+.chip-note {
+  color: var(--ink-3);
+  margin-left: 4px;
+}
+
+.nutrient-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.nutrient-line strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+/* The camera, with a frame to aim the barcode into. */
+.scanner {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #000;
+  aspect-ratio: 4 / 3;
+}
+
+.scanner video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.scanner-frame {
+  position: absolute;
+  inset: 32% 12%;
+  border: 2px solid var(--brand);
+  border-radius: 8px;
+  box-shadow: 0 0 0 999px #00000059;
+}
+
+.scanner-note {
+  position: absolute;
+  inset: auto 0 10px;
+  margin: 0;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: #fff;
+}
+
+/* A meal's photo, as large as the card allows without filling the screen. */
+.meal-photo img {
+  display: block;
+  width: 100%;
+  max-height: 340px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+}
+
+.meal-photo-empty {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: 8px;
+  background: var(--card-sunk);
+}
+
+.ingredient {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--card-sunk);
+}
+
+.ingredient-grams {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.ingredient-grams input {
+  width: 72px;
+}
+
+.meal-total {
+  display: grid;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--rule);
+}
+
+@media (max-width: 560px) {
+  .ingredient {
+    flex-wrap: wrap;
+  }
+
+  .ingredient-name {
+    flex-basis: 100%;
+  }
+
+  .ingredient-figures {
+    margin-left: auto;
+  }
+
+  .meters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

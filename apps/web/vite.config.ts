@@ -34,7 +34,11 @@ export default defineConfig({
       manifest: false,
       registerType: "prompt",
       workbox: {
-        globPatterns: ["**/*.{js,css,html,png,webmanifest}"],
+        /*
+         * The food table (public/foods) is precached too: food search has to
+         * work with no signal, and it is the one data file the app ships.
+         */
+        globPatterns: ["**/*.{js,css,html,png,webmanifest}", "foods/*.json"],
         /*
          * Never cache the API.
          *

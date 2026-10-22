@@ -20,6 +20,9 @@ import { Training } from "./screens/Training.js";
 import { EditWorkout, WorkoutDetail } from "./screens/WorkoutDetail.js";
 import { WorkoutHistory } from "./screens/WorkoutHistory.js";
 import { TrainingNav } from "./components/TrainingNav.js";
+import { NutritionNav } from "./components/NutritionNav.js";
+import { FoodLog } from "./screens/FoodLog.js";
+import { MealEditor } from "./screens/MealEditor.js";
 import { useWorkoutDraft } from "./lib/useWorkoutDraft.js";
 
 import { isReady } from "./storage/types.js";
@@ -57,6 +60,17 @@ function TrainingPage({ title, lead, children }: { title: string; lead?: string;
     <>
       <PageHead title={title} {...(lead !== undefined ? { lead } : {})} />
       <TrainingNav live={draft !== null} />
+      {children}
+    </>
+  );
+}
+
+/** Every nutrition screen: its heading, then the section's tabs. */
+function NutritionPage({ title, lead, children }: { title: string; lead?: string; children: ReactNode }) {
+  return (
+    <>
+      <PageHead title={title} {...(lead !== undefined ? { lead } : {})} />
+      <NutritionNav />
       {children}
     </>
   );
@@ -177,13 +191,36 @@ export function App() {
           <Route
             path="/nutrition"
             element={
-              <>
-                <PageHead
-                  title="Nutrition targets"
-                  lead="Calculated from your latest entry. Every figure names the equation behind it."
-                />
+              <NutritionPage
+                title="Nutrition targets"
+                lead="Calculated from your latest entry. Every figure names the equation behind it."
+              >
                 <Nutrition profile={profile} phase={activePhase} />
-              </>
+              </NutritionPage>
+            }
+          />
+          <Route
+            path="/nutrition/log"
+            element={
+              <NutritionPage title="Food log" lead="What you ate, meal by meal, against your targets.">
+                <FoodLog profile={profile} phase={activePhase} />
+              </NutritionPage>
+            }
+          />
+          <Route
+            path="/nutrition/meals/new"
+            element={
+              <NutritionPage title="New meal" lead="Photograph the plate, then add what's on it gram by gram.">
+                <MealEditor />
+              </NutritionPage>
+            }
+          />
+          <Route
+            path="/nutrition/meals/:id"
+            element={
+              <NutritionPage title="Meal" lead="Change a portion, add what you missed, or remove it.">
+                <MealEditor />
+              </NutritionPage>
             }
           />
           <Route

@@ -1,5 +1,15 @@
 import { request } from "../api.js";
-import type { Entry, Phase, Profile, Store, TrainingPlan, Workout } from "./types.js";
+import type {
+  Entry,
+  FavoriteFood,
+  Meal,
+  Phase,
+  Profile,
+  SavedMeal,
+  Store,
+  TrainingPlan,
+  Workout,
+} from "./types.js";
 
 /**
  * Drops null-valued keys from an API response.
@@ -85,5 +95,41 @@ export const apiStore: Store = {
 
   async deleteWorkout(id) {
     await request(`/workouts/${id}`, { method: "DELETE" });
+  },
+
+  async listMeals() {
+    return (await request<Meal[]>("/meals")).map(stripNulls);
+  },
+
+  async saveMeal(meal) {
+    await request(`/meals/${meal.id}`, { method: "PUT", body: JSON.stringify(meal) });
+  },
+
+  async deleteMeal(id) {
+    await request(`/meals/${id}`, { method: "DELETE" });
+  },
+
+  async listSavedMeals() {
+    return (await request<SavedMeal[]>("/saved-meals")).map(stripNulls);
+  },
+
+  async saveSavedMeal(meal) {
+    await request(`/saved-meals/${meal.id}`, { method: "PUT", body: JSON.stringify(meal) });
+  },
+
+  async deleteSavedMeal(id) {
+    await request(`/saved-meals/${id}`, { method: "DELETE" });
+  },
+
+  async listFavoriteFoods() {
+    return (await request<FavoriteFood[]>("/favorite-foods")).map(stripNulls);
+  },
+
+  async saveFavoriteFood(food) {
+    await request(`/favorite-foods/${food.id}`, { method: "PUT", body: JSON.stringify(food) });
+  },
+
+  async deleteFavoriteFood(id) {
+    await request(`/favorite-foods/${id}`, { method: "DELETE" });
   },
 };

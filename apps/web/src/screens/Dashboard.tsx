@@ -1,12 +1,14 @@
 import { Link } from "react-router-dom";
 import { useData } from "../data.js";
+import { IntakeMeters } from "../components/IntakeMeters.js";
 import { StatCard } from "../components/StatCard.js";
+import { dayNutrients, kcal, localToday } from "../lib/nutrition.js";
 import { derive } from "../lib/derive.js";
 import { fmt, formatDate, label, massLabel, massOut } from "../lib/format.js";
 import type { Phase, ReadyProfile } from "../storage/types.js";
 
 export function Dashboard({ profile, phase }: { profile: ReadyProfile; phase: Phase }) {
-  const { latest, previous, entries, phaseOf } = useData();
+  const { latest, previous, entries, phaseOf, meals } = useData();
 
   if (latest === null) {
     return (
@@ -26,6 +28,9 @@ export function Dashboard({ profile, phase }: { profile: ReadyProfile; phase: Ph
   const before = previous === null ? null : derive(profile, phaseOf(previous) ?? phase, previous);
   const units = profile.unitSystem;
   const mass = massLabel(units);
+  // Today's eating is measured against the phase you are in now, as on the log.
+  const target = derive(profile, phase, latest);
+  const eatenToday = dayNutrients(meals, localToday());
 
   return (
     <div className="stack">
@@ -155,6 +160,27 @@ export function Dashboard({ profile, phase }: { profile: ReadyProfile; phase: Ph
           source={`${label(now.bmrEquation)} BMR × ${label(phase.activityLevel).toLowerCase()}.`}
         />
       </div>
+
+      <section className="card stack" style={{ gap: 12 }}>
+        <div className="row spread">
+          <div>
+            <p className="eyebrow" style={{ margin: 0 }}>
+              Eaten today
+            </p>
+            <h2 className="chart-title">
+              {eatenToday.kcal === 0
+                ? "Nothing logged yet"
+                : eatenToday.kcal <= target.calorieTargetKcal
+                  ? `${kcal(target.calorieTargetKcal - eatenToday.kcal)} kcal left`
+                  : `${kcal(eatenToday.kcal - target.calorieTargetKcal)} kcal over`}
+            </h2>
+          </div>
+          <Link className="btn" data-variant="quiet" to="/nutrition/log">
+            Food log
+          </Link>
+        </div>
+        <IntakeMeters eaten={eatenToday} targets={target} only={["kcal", "protein"]} />
+      </section>
 
       {now.missing.length === 0 && before === null && (
         <p className="notice">

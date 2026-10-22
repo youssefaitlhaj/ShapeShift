@@ -1,4 +1,4 @@
-import type { ActivityLevel, Goal, Sex, UnitSystem } from "@shapeshift/core";
+import type { ActivityLevel, Goal, Nutrients, Sex, UnitSystem } from "@shapeshift/core";
 
 /**
  * The body. One record, shared by every phase.
@@ -171,6 +171,80 @@ export interface Workout {
   exercises: WorkoutExercise[];
 }
 
+/** Where in the day a meal was eaten. */
+export type MealSlot = "breakfast" | "lunch" | "dinner" | "snack";
+
+/**
+ * Where a food's numbers came from: the German national food table (BLS 4.0),
+ * a product's label via Open Food Facts, or typed in by hand.
+ */
+export type FoodSource = "bls" | "off" | "quick";
+
+/**
+ * One food in a meal.
+ *
+ * A food from a database carries its composition per 100 g and the grams eaten,
+ * and what it contributed is derived from those -- so changing the portion
+ * later recalculates it, offline, with no lookup. Composition is copied in
+ * rather than referenced for the same reason a workout copies its exercises:
+ * the log has to say what you ate even if the database entry changes.
+ *
+ * A quick-add has no composition, only the totals someone typed from a menu
+ * or a packet, so it carries `nutrients` instead.
+ */
+export interface MealItem {
+  id: string;
+  name: string;
+  /** The brand, for a packaged product. */
+  brand?: string;
+  source: FoodSource;
+  /** BLS code or barcode. Absent for a quick-add. */
+  code?: string;
+  grams?: number;
+  per100g?: Nutrients;
+  /** Typed totals, for a quick-add only. */
+  nutrients?: Nutrients;
+}
+
+/**
+ * Something eaten, on a day, in a slot: one food or a plate of several.
+ *
+ * Adding a single food makes a meal of one item; a photographed plate is a
+ * named meal of its ingredients. One shape for both keeps the day's arithmetic
+ * a single sum.
+ */
+export interface Meal {
+  id: string;
+  /** ISO date, e.g. "2026-10-20". */
+  eatenOn: string;
+  slot: MealSlot;
+  name?: string;
+  /** The meal photo, stored separately -- see `storage/photos.ts`. */
+  photoId?: string;
+  notes?: string;
+  items: MealItem[];
+}
+
+/** A meal kept to log again in one tap: "my usual breakfast". */
+export interface SavedMeal {
+  id: string;
+  name: string;
+  items: MealItem[];
+}
+
+/** A starred food, with everything needed to log it offline. */
+export interface FavoriteFood {
+  id: string;
+  source: "bls" | "off";
+  code: string;
+  name: string;
+  brand?: string;
+  per100g: Nutrients;
+  /** A labelled serving, when the product states one: "1 Becher", 150 g. */
+  servingLabel?: string;
+  servingGrams?: number;
+}
+
 /**
  * The persistence boundary.
  *
@@ -199,4 +273,17 @@ export interface Store {
   listWorkouts(): Promise<Workout[]>;
   saveWorkout(workout: Workout): Promise<void>;
   deleteWorkout(id: string): Promise<void>;
+
+  /** Oldest first, like entries. */
+  listMeals(): Promise<Meal[]>;
+  saveMeal(meal: Meal): Promise<void>;
+  deleteMeal(id: string): Promise<void>;
+
+  listSavedMeals(): Promise<SavedMeal[]>;
+  saveSavedMeal(meal: SavedMeal): Promise<void>;
+  deleteSavedMeal(id: string): Promise<void>;
+
+  listFavoriteFoods(): Promise<FavoriteFood[]>;
+  saveFavoriteFood(food: FavoriteFood): Promise<void>;
+  deleteFavoriteFood(id: string): Promise<void>;
 }

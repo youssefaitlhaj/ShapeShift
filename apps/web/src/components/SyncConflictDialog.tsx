@@ -37,6 +37,11 @@ const COMPARED = [
   ["durationMin", "Minutes"],
   ["days", "Days"],
   ["exercises", "Exercises"],
+  ["eatenOn", "Date"],
+  ["slot", "Meal"],
+  ["items", "Foods"],
+  ["brand", "Brand"],
+  ["per100g", "Per 100 g"],
 ] as const;
 
 const KIND_LABEL: Record<AnyConflict["kind"], string> = {
@@ -44,6 +49,9 @@ const KIND_LABEL: Record<AnyConflict["kind"], string> = {
   phase: "Phase",
   plan: "Training plan",
   workout: "Workout",
+  meal: "Meal",
+  savedMeal: "Saved meal",
+  favoriteFood: "Favourite food",
 };
 
 /**
@@ -51,6 +59,15 @@ const KIND_LABEL: Record<AnyConflict["kind"], string> = {
  * choose between two versions of a workout is how much is in each.
  */
 function summarise(key: string, value: unknown): unknown {
+  if (key === "items" && Array.isArray(value)) {
+    return value.map((i: { name?: unknown; grams?: unknown }) =>
+      typeof i.grams === "number" ? `${String(i.name)} ${i.grams} g` : String(i.name),
+    );
+  }
+  if (key === "per100g" && value !== null && typeof value === "object") {
+    const n = value as { kcal?: unknown; proteinG?: unknown };
+    return `${String(n.kcal)} kcal, ${String(n.proteinG)} g protein`;
+  }
   if (key !== "exercises" || !Array.isArray(value)) return value;
   const sets = value.reduce(
     (n: number, e: { sets?: unknown }) => n + (Array.isArray(e.sets) ? e.sets.length : typeof e.sets === "number" ? e.sets : 0),
@@ -85,8 +102,8 @@ function describe(conflict: AnyConflict): string {
   if (conflict.local.deleted === true) return "You deleted this here; it was changed elsewhere.";
   if (conflict.server.deleted === true) return "It was deleted elsewhere; you changed it here.";
   const record = conflict.local as unknown as Record<string, unknown>;
-  const date = record["recordedAt"] ?? record["performedAt"] ?? record["startedAt"];
-  const name = conflict.kind === "plan" || conflict.kind === "workout" ? record["name"] : undefined;
+  const date = record["recordedAt"] ?? record["performedAt"] ?? record["startedAt"] ?? record["eatenOn"];
+  const name = conflict.kind === "phase" || conflict.kind === "entry" ? undefined : record["name"];
   if (typeof name === "string" && typeof date === "string") return `${name} · ${formatDate(date)}`;
   if (typeof name === "string") return name;
   return typeof date === "string" ? formatDate(date) : "This record";

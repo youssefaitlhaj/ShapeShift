@@ -1,7 +1,7 @@
 import { entriesInPhase } from "../lib/phases.js";
 import type { Tracked } from "../lib/merge.js";
 import { type LocalRepo, stamp } from "./localRepo.js";
-import type { Entry, Store, Workout } from "./types.js";
+import type { Entry, Meal, Store, Workout } from "./types.js";
 
 /**
  * The store the app actually runs on once you are signed in.
@@ -27,6 +27,11 @@ function sortByDate(entries: Entry[]): Entry[] {
 /** Oldest first, matching entries. */
 function sortWorkouts(workouts: Workout[]): Workout[] {
   return [...workouts].sort((a, b) => a.performedAt.localeCompare(b.performedAt));
+}
+
+/** Oldest first; meals on the same day keep the order they were logged in. */
+function sortMeals(meals: Meal[]): Meal[] {
+  return [...meals].sort((a, b) => a.eatenOn.localeCompare(b.eatenOn));
 }
 
 /** Strips sync bookkeeping before anything above the storage layer sees it. */
@@ -129,6 +134,54 @@ export function createOfflineStore(repo: LocalRepo, onChange?: () => void): Stor
       const target = repo.read().workouts.find((w) => w.id === id);
       if (target === undefined) return;
       repo.saveWorkout(stamp(plain(target), true));
+      changed();
+    },
+
+    async listMeals() {
+      return sortMeals(live(repo.read().meals).map(plain));
+    },
+
+    async saveMeal(meal) {
+      repo.saveMeal(stamp(meal));
+      changed();
+    },
+
+    async deleteMeal(id) {
+      const target = repo.read().meals.find((m) => m.id === id);
+      if (target === undefined) return;
+      repo.saveMeal(stamp(plain(target), true));
+      changed();
+    },
+
+    async listSavedMeals() {
+      return live(repo.read().savedMeals).map(plain);
+    },
+
+    async saveSavedMeal(meal) {
+      repo.saveSavedMeal(stamp(meal));
+      changed();
+    },
+
+    async deleteSavedMeal(id) {
+      const target = repo.read().savedMeals.find((m) => m.id === id);
+      if (target === undefined) return;
+      repo.saveSavedMeal(stamp(plain(target), true));
+      changed();
+    },
+
+    async listFavoriteFoods() {
+      return live(repo.read().favoriteFoods).map(plain);
+    },
+
+    async saveFavoriteFood(food) {
+      repo.saveFavoriteFood(stamp(food));
+      changed();
+    },
+
+    async deleteFavoriteFood(id) {
+      const target = repo.read().favoriteFoods.find((f) => f.id === id);
+      if (target === undefined) return;
+      repo.saveFavoriteFood(stamp(plain(target), true));
       changed();
     },
   };
