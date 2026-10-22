@@ -24,15 +24,16 @@ export interface Food {
   servingGrams?: number;
 }
 
-/** As published: [code, German, English, kcal, protein, carbs, fat, fibre] per 100 g. */
-type BlsRow = [string, string, string, number, number, number, number, number];
+/** As published: [code, German, English, kcal, protein, carbs, fat, fibre, iron mg] per 100 g. */
+type BlsRow = [string, string, string, number, number, number, number, number, number?];
 
 export const BLS_CITATION =
   "Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 — CC BY 4.0";
 export const BLS_URL = "https://blsdb.de";
 
-export function blsFood([code, de, en, kcal, proteinG, carbsG, fatG, fiberG]: BlsRow): Food {
+export function blsFood([code, de, en, kcal, proteinG, carbsG, fatG, fiberG, ironMg]: BlsRow): Food {
   const food: Food = { source: "bls", code, name: de, per100g: { kcal, proteinG, carbsG, fatG, fiberG } };
+  if (ironMg !== undefined) food.per100g.ironMg = ironMg;
   // "Tofu" is "Tofu" in both; saying it twice adds nothing.
   if (en !== "" && en.toLowerCase() !== de.toLowerCase()) food.altName = en;
   return food;

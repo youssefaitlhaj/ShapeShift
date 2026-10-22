@@ -18,6 +18,12 @@ export interface Nutrients {
   carbsG: number;
   fatG: number;
   fiberG: number;
+  /**
+   * Milligrams. Optional because not every source states it: a quick-add from a
+   * menu has none, and nor does a meal logged before iron was tracked. Absent
+   * means unknown, never zero.
+   */
+  ironMg?: number;
 }
 
 export const NO_NUTRIENTS: Readonly<Nutrients> = Object.freeze({
@@ -43,14 +49,26 @@ export function portionNutrients(per100g: Nutrients, grams: number): Nutrients {
     assertNonNegative(per100g[key], key);
     out[key] = (per100g[key] * grams) / 100;
   }
+  if (per100g.ironMg !== undefined) {
+    assertNonNegative(per100g.ironMg, "ironMg");
+    out.ironMg = (per100g.ironMg * grams) / 100;
+  }
   return out;
 }
 
-/** The total of several portions -- a meal, or a day. */
+/**
+ * The total of several portions -- a meal, or a day.
+ *
+ * Iron is summed over the parts that state it, and is present in the result
+ * only if at least one did. A day's iron is therefore a floor, not a total, and
+ * the screens say so; reading a missing value as zero would understate it
+ * without saying anything.
+ */
 export function sumNutrients(parts: readonly Nutrients[]): Nutrients {
-  const out = { ...NO_NUTRIENTS };
+  const out: Nutrients = { ...NO_NUTRIENTS };
   for (const part of parts) {
     for (const key of KEYS) out[key] += assertFinite(part[key], key);
+    if (part.ironMg !== undefined) out.ironMg = (out.ironMg ?? 0) + assertFinite(part.ironMg, "ironMg");
   }
   return out;
 }

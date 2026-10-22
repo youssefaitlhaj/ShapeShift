@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { NutrientLine } from "../components/FoodPicker.js";
 import { Spinner } from "../components/Spinner.js";
 import { useData } from "../data.js";
-import { derive } from "../lib/derive.js";
+import { nutritionTargets } from "../lib/targets.js";
 import {
   DIET_DAYS,
   DIET_GOAL_LABEL,
@@ -55,7 +55,8 @@ export function Diets({ profile, phase }: { profile: ReadyProfile; phase: Phase 
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "The food table couldn't be loaded."));
   }, []);
 
-  const targets = useMemo(() => (latest === null ? null : derive(profile, phase, latest)), [profile, phase, latest]);
+  const plan = useMemo(() => nutritionTargets(profile, phase, latest), [profile, phase, latest]);
+  const targets = plan.derived;
   // Written-in tags filter before scaling; macro styles only after, since
   // whether a day is keto depends on the size it is shown at.
   const written = tags.filter((t): t is DietTag => !MACRO.has(t));
@@ -150,7 +151,12 @@ export function Diets({ profile, phase }: { profile: ReadyProfile; phase: Phase 
           </ul>
         )}
         <p className="source" style={{ margin: 0 }}>
-          {targets === null ? (
+          {plan.paused !== undefined ? (
+            <>
+              Shown at their own size: calorie targets are paused while you're {plan.paused}, so nothing is scaled to
+              you. Treat these as ideas, not portions.
+            </>
+          ) : targets === null ? (
             <>
               Shown at their own size. <Link to="/log">Log your weight</Link> and days for your goal are scaled to your
               calorie target.

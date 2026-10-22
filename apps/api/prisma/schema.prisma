@@ -60,17 +60,21 @@ model Session {
 
 /// The body. One per user, so `userId` is the primary key.
 model Profile {
-  userId     String  @id
-  sex        String
+  userId      String  @id
+  sex         String
   /// ISO calendar date. Stored as text, not a timestamp -- see Entry.recordedAt.
-  birthDate  String
+  birthDate   String
   /// Null until setup is finished. Registration now captures sex and birth date,
   /// so the profile exists before height is known.
-  heightCm   Float?
-  unitSystem String
+  heightCm    Float?
+  unitSystem  String
   /// Small square avatar as a data URL. Resized client-side before upload, and
   /// size-capped server-side; too small to be worth a file store of its own.
-  avatar     String?
+  avatar      String?
+  /// menstruating | menopause | not-menstruating | pregnant | breastfeeding.
+  /// Women only, and optional: it sets the iron reference and pauses calorie
+  /// targets in pregnancy and breastfeeding.
+  femaleStage String?
 
   /// Sync metadata. There is no tombstone: a profile is created with the account
   /// and never deleted on its own.

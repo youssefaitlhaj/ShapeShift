@@ -31,6 +31,12 @@ describe("toProduct", () => {
     });
   });
 
+  it("converts iron from OFF's grams to mg, and leaves it out when unstated", () => {
+    const p = toProduct({ ...RITTER, nutriments: { ...RITTER.nutriments, iron_100g: 0.0021 } });
+    expect(p?.per100g.ironMg).toBe(2.1);
+    expect(toProduct(RITTER)?.per100g.ironMg).toBeUndefined();
+  });
+
   it("prefers the German name", () => {
     expect(toProduct({ ...RITTER, product_name_de: "Nugat-Schokolade" })?.name).toBe("Nugat-Schokolade");
   });

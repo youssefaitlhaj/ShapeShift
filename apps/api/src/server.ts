@@ -80,6 +80,16 @@ function withNulls<Shape extends z.ZodRawShape, T extends Record<string, unknown
   return out as Nulled<T>;
 }
 
+/**
+ * A profile as stored. The female stage only means anything on a woman's
+ * profile, so switching sex to male clears it rather than leaving a stale
+ * "pregnant" behind to pause someone's targets.
+ */
+function profileData(parsed: z.infer<typeof profileSchema>) {
+  const data = withNulls(profileSchema, parsed);
+  return parsed.sex === "male" ? { ...data, femaleStage: null } : data;
+}
+
 function setSessionCookie(reply: FastifyReply, token: string, expires: Date): void {
   reply.setCookie(SESSION_COOKIE, token, {
     httpOnly: true, // unreadable from JavaScript, so XSS cannot exfiltrate it
@@ -289,6 +299,7 @@ app.get("/profile", async (request, reply) => {
       heightCm: true,
       unitSystem: true,
       avatar: true,
+      femaleStage: true,
     },
   });
   return profile;
@@ -300,8 +311,8 @@ app.put("/profile", async (request, reply) => {
   const data = profileSchema.parse(request.body);
   await prisma.profile.upsert({
     where: { userId },
-    create: { userId, ...withNulls(profileSchema, data) },
-    update: withNulls(profileSchema, data),
+    create: { userId, ...profileData(data) },
+    update: profileData(data),
   });
   return data;
 });
@@ -793,7 +804,7 @@ async function snapshot(userId: string) {
   const [profile, phases, entries, plans, workouts, meals, savedMeals, favoriteFoods] = await Promise.all([
     prisma.profile.findUnique({
       where: { userId },
-      select: { sex: true, birthDate: true, heightCm: true, unitSystem: true, avatar: true, updatedAt: true },
+      select: { sex: true, birthDate: true, heightCm: true, unitSystem: true, avatar: true, femaleStage: true, updatedAt: true },
     }),
     prisma.phase.findMany({ where: { userId }, orderBy: { startedAt: "asc" }, select: syncPhaseFields }),
     prisma.entry.findMany({ where: { userId }, orderBy: { recordedAt: "asc" }, select: syncEntryFields }),
@@ -842,7 +853,7 @@ app.post("/sync", async (request, reply) => {
    */
   await prisma.$transaction(async (tx) => {
     if (push.profile !== undefined) {
-      const data = withNulls(profileSchema, push.profile);
+      const data = profileData(push.profile);
       await tx.profile.upsert({ where: { userId }, create: { ...data, userId }, update: data });
     }
 

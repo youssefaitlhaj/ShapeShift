@@ -3,6 +3,7 @@ import { useData } from "../data.js";
 import { IntakeMeters } from "../components/IntakeMeters.js";
 import { StatCard } from "../components/StatCard.js";
 import { dayNutrients, kcal, localToday } from "../lib/nutrition.js";
+import { nutritionTargets } from "../lib/targets.js";
 import { derive } from "../lib/derive.js";
 import { fmt, formatDate, label, massLabel, massOut } from "../lib/format.js";
 import type { Phase, ReadyProfile } from "../storage/types.js";
@@ -29,7 +30,8 @@ export function Dashboard({ profile, phase }: { profile: ReadyProfile; phase: Ph
   const units = profile.unitSystem;
   const mass = massLabel(units);
   // Today's eating is measured against the phase you are in now, as on the log.
-  const target = derive(profile, phase, latest);
+  const plan = nutritionTargets(profile, phase, latest);
+  const target = plan.derived;
   const eatenToday = dayNutrients(meals, localToday());
 
   return (
@@ -170,7 +172,9 @@ export function Dashboard({ profile, phase }: { profile: ReadyProfile; phase: Ph
             <h2 className="chart-title">
               {eatenToday.kcal === 0
                 ? "Nothing logged yet"
-                : eatenToday.kcal <= target.calorieTargetKcal
+                : target === null
+                  ? `${kcal(eatenToday.kcal)} kcal`
+                  : eatenToday.kcal <= target.calorieTargetKcal
                   ? `${kcal(target.calorieTargetKcal - eatenToday.kcal)} kcal left`
                   : `${kcal(eatenToday.kcal - target.calorieTargetKcal)} kcal over`}
             </h2>

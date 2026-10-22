@@ -8,7 +8,7 @@ published by the Max Rubner-Institut under CC BY 4.0:
   Deutsche Nährstoffdatenbank. DOI 10.25826/Data20251217-134202-0
   https://blsdb.de/download
 
-Only the five values the app tracks are kept, per 100 g, so the file the
+Only the six values the app tracks are kept, per 100 g, so the file the
 browser downloads is a few hundred kilobytes instead of the 14 MB workbook.
 Values are copied, never recomputed: energy is BLS's own ENERCC, which it
 derives with the EU 1169/2011 conversion factors.
@@ -32,6 +32,9 @@ COLUMNS = {
     "CHO": "carbs",
     "FAT": "fat",
     "FIBT": "fiber",
+    # mg/100 g, unlike the rest. Iron is the one micronutrient tracked, because
+    # the reference intake differs so much by sex and life stage.
+    "FE": "iron",
 }
 
 
@@ -91,7 +94,7 @@ def main(source: str) -> None:
         "source": "Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0",
         "licence": "CC BY 4.0",
         "doi": "10.25826/Data20251217-134202-0",
-        "fields": ["code", "de", "en", "kcal", "protein", "carbs", "fat", "fiber"],
+        "fields": ["code", "de", "en", "kcal", "protein", "carbs", "fat", "fiber", "iron"],
         "foods": foods,
     }
     out.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

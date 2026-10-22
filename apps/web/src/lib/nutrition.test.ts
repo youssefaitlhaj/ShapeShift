@@ -38,7 +38,7 @@ const newId = () => crypto.randomUUID();
 
 describe("the bundled BLS table", () => {
   it("is the full BLS 4.0 with the fields the app reads", () => {
-    expect(table.fields).toEqual(["code", "de", "en", "kcal", "protein", "carbs", "fat", "fiber"]);
+    expect(table.fields).toEqual(["code", "de", "en", "kcal", "protein", "carbs", "fat", "fiber", "iron"]);
     expect(FOODS.length).toBeGreaterThan(7000);
     expect(new Set(FOODS.map((f) => f.code)).size).toBe(FOODS.length);
   });
@@ -56,7 +56,7 @@ describe("the bundled BLS table", () => {
       code: "C133000",
       name: "Hafer Flocken",
       altName: "Oat flakes",
-      per100g: { kcal: 348, proteinG: 13.2, carbsG: 53.3, fatG: 6.7, fiberG: 11 },
+      per100g: { kcal: 348, proteinG: 13.2, carbsG: 53.3, fatG: 6.7, fiberG: 11, ironMg: 4.4 },
     });
   });
 });

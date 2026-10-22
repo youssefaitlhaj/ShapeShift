@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from "react";
-import type { ActivityLevel, Goal, Sex } from "@shapeshift/core";
+import type { ActivityLevel, FemaleStage, Goal, Sex } from "@shapeshift/core";
 import { request } from "../api.js";
 import { useAuth } from "../auth.js";
 import { AvatarPicker } from "../components/AvatarPicker.js";
@@ -16,6 +16,16 @@ const ACTIVITY: Array<[ActivityLevel, string]> = [
   ["moderate", "Moderately active — 3–5 days a week"],
   ["very", "Very active — 6–7 days a week"],
   ["extra", "Extra active — physical job or twice daily"],
+];
+
+/** Asked of women only: it changes the iron reference and, for two of them, pauses calorie targets. */
+const FEMALE_STAGES: Array<[FemaleStage | "", string]> = [
+  ["", "Prefer not to say"],
+  ["menstruating", "I have periods"],
+  ["menopause", "Around menopause"],
+  ["not-menstruating", "No periods (after menopause, or for another reason)"],
+  ["pregnant", "Pregnant"],
+  ["breastfeeding", "Breastfeeding"],
 ];
 
 const GOALS: Array<[Goal, string]> = [
@@ -44,6 +54,7 @@ export function ProfileScreen() {
   const [username, setUsername] = useState(user?.username ?? "");
   const [sex, setSex] = useState<Sex>(profile?.sex ?? "male");
   const [birthDate, setBirthDate] = useState(profile?.birthDate ?? "");
+  const [femaleStage, setFemaleStage] = useState<FemaleStage | "">(profile?.femaleStage ?? "");
   const [avatar, setAvatar] = useState<string | undefined>(profile?.avatar);
   const [height, setHeight] = useState(
     profile?.heightCm === undefined ? "" : String(round(lengthOut(profile.heightCm, units))),
@@ -120,6 +131,8 @@ export function ProfileScreen() {
         heightCm: lengthIn(heightValue, units),
         unitSystem: units,
         ...(avatar === undefined ? {} : { avatar }),
+        // Dropped when the profile is a man's, so a stale stage can't linger.
+        ...(sex === "female" && femaleStage !== "" ? { femaleStage } : {}),
       });
 
       if (activePhase !== null) {
@@ -208,6 +221,22 @@ export function ProfileScreen() {
             />
           </div>
         </div>
+
+        {sex === "female" && (
+          <div className="field">
+            <label htmlFor="femaleStage">Menstrual status</label>
+            <Select
+              id="femaleStage"
+              value={femaleStage}
+              onChange={setFemaleStage}
+              options={FEMALE_STAGES.map(([value, label]) => ({ value, label }))}
+            />
+            <span className="hint">
+              Sets your iron target. While pregnant or breastfeeding, calorie targets pause — the equations weren't made for
+              it. Only you see this.
+            </span>
+          </div>
+        )}
 
         <div className="field-row">
           <div className="field">

@@ -45,6 +45,7 @@
   --series-weight-soft: #2a78d61f;
   --series-carbs: #7556d1;
   --series-fiber: #bf3f7d;
+  --series-iron: #8a6a5c;
 
   --good: #0f7a4f;
   --warn: #9a5b00;
@@ -93,6 +94,7 @@
     --series-weight-soft: #3987e526;
     --series-carbs: #9a80ee;
     --series-fiber: #df6aa3;
+    --series-iron: #b9978a;
 
     --good: #4bbd85;
     --warn: #d9a441;
@@ -128,6 +130,7 @@
   --series-weight-soft: #3987e526;
   --series-carbs: #9a80ee;
   --series-fiber: #df6aa3;
+  --series-iron: #b9978a;
 
   --good: #4bbd85;
   --warn: #d9a441;
@@ -3071,6 +3074,9 @@ body {
 .meter-fill[data-series="fiber"] {
   background: var(--series-fiber);
 }
+.meter-fill[data-series="iron"] {
+  background: var(--series-iron);
+}
 
 /* The protein floor inside a track scaled to the ceiling: the range is the target. */
 .meter-tick {
@@ -3383,6 +3389,16 @@ body {
 
 .pick-lifts .food-row-sub {
   display: block;
+}
+
+/* A caution, not a failure: worth reading, nothing is broken. */
+.notice[data-tone="warn"] {
+  border-left-color: var(--warn);
+  color: var(--ink);
+}
+
+.card[data-tone="warn"] {
+  border-color: var(--warn);
 }
 
 /* What each chosen filter means, so "low-carb" is a definition, not a vibe. */

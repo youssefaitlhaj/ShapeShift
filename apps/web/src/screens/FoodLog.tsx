@@ -5,7 +5,8 @@ import { FoodPicker } from "../components/FoodPicker.js";
 import { IntakeMeters } from "../components/IntakeMeters.js";
 import { MealPhoto } from "../components/MealPhoto.js";
 import { useData } from "../data.js";
-import { derive } from "../lib/derive.js";
+import { EnergyAvailabilityNotice } from "../components/TargetNotices.js";
+import { nutritionTargets } from "../lib/targets.js";
 import { formatDate } from "../lib/format.js";
 import {
   SLOTS,
@@ -39,7 +40,8 @@ export function FoodLog({ profile, phase }: { profile: ReadyProfile; phase: Phas
 
   const setDate = (next: string) => setParams(next === today ? {} : { date: next }, { replace: true });
   // Targets describe what to eat now, so they come from the phase you are in.
-  const targets = latest === null ? null : derive(profile, phase, latest);
+  const plan = nutritionTargets(profile, phase, latest);
+  const targets = plan.derived;
   const todays = dayMeals(meals, date);
   const eaten = dayNutrients(meals, date);
 
@@ -104,8 +106,12 @@ export function FoodLog({ profile, phase }: { profile: ReadyProfile; phase: Phas
             </h2>
           </div>
         </div>
-        <IntakeMeters eaten={eaten} targets={targets} />
-        {targets === null ? (
+        <IntakeMeters eaten={eaten} targets={targets} ironMg={plan.ironMg} />
+        {plan.paused !== undefined ? (
+          <p className="source" style={{ margin: 0 }}>
+            Calorie targets are paused while you're {plan.paused}. See <Link to="/nutrition">Targets</Link>.
+          </p>
+        ) : targets === null ? (
           <p className="source" style={{ margin: 0 }}>
             <Link to="/log">Log your weight</Link> and the day is measured against your own targets.
           </p>
@@ -116,6 +122,8 @@ export function FoodLog({ profile, phase }: { profile: ReadyProfile; phase: Phas
           </p>
         )}
       </section>
+
+      {date === today && <EnergyAvailabilityNotice targets={plan} profile={profile} compact />}
 
       {SLOTS.map((slot) => {
         const inSlot = todays.filter((m) => m.slot === slot);

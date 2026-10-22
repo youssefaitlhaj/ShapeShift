@@ -40,6 +40,12 @@ export {
 } from "./energy.js";
 export type { BmrResult, MifflinStJeorInput, SelectBmrInput } from "./energy.js";
 export { NO_NUTRIENTS, portionNutrients, scaleFactorToTarget, sumNutrients } from "./food.js";
+export {
+  LOW_ENERGY_AVAILABILITY_KCAL_PER_KG_FFM,
+  calculateEnergyAvailability,
+  ironReferenceMg,
+} from "./reference.js";
+export type { EnergyAvailabilityInput, FemaleStage, IronReferenceInput } from "./reference.js";
 export type { Nutrients } from "./food.js";
 export { KCAL_PER_GRAM, calculateMacroTargets, calculateProteinTarget } from "./macros.js";
 export type {

@@ -60,6 +60,7 @@ export function NutrientLine({ n }: { n: Nutrients }) {
       <span>C {fmtGrams(n.carbsG)} g</span>
       <span>F {fmtGrams(n.fatG)} g</span>
       <span>Fibre {fmtGrams(n.fiberG)} g</span>
+      {n.ironMg !== undefined && <span>Iron {n.ironMg.toFixed(1)} mg</span>}
     </p>
   );
 }

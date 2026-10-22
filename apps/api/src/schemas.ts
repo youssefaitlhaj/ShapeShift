@@ -92,6 +92,8 @@ const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected a date like 2026-08-13");
 
+const femaleStages = ["menstruating", "menopause", "not-menstruating", "pregnant", "breastfeeding"] as const;
+
 export const profileSchema = z.object({
   sex: z.enum(["male", "female"]),
   birthDate: birthDateSchema,
@@ -108,6 +110,7 @@ export const profileSchema = z.object({
     .max(300_000, "That image is too large.")
     .regex(/^data:image\/(png|jpeg|webp);base64,/, "Unsupported image format.")
     .optional(),
+  femaleStage: z.enum(femaleStages).optional(),
 });
 
 export const phaseSchema = z.object({
@@ -217,6 +220,7 @@ export const nutrientsSchema = z.object({
   carbsG: grams,
   fatG: grams,
   fiberG: grams,
+  ironMg: z.number().min(0).max(1000).optional(),
 });
 
 /** Composition per 100 g can't exceed 100 g of anything, or ~900 kcal of pure fat. */
@@ -226,6 +230,8 @@ const per100gSchema = z.object({
   carbsG: z.number().min(0).max(100),
   fatG: z.number().min(0).max(100),
   fiberG: z.number().min(0).max(100),
+  /** mg. Dried herbs reach ~100 mg/100 g; nothing a person eats approaches 1 g. */
+  ironMg: z.number().min(0).max(1000).optional(),
 });
 
 const foodName = z.string().trim().min(1).max(160);

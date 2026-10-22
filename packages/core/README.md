@@ -21,6 +21,8 @@ Every equation here is published and cited. None are invented.
 | `calculateTdee` | `BMR × activity factor` | [Activity multipliers](https://fitnessvolt.com/tdee-calculator/activity-level-guide/) |
 | `calculateProteinTarget` | ISSN Position Stand | [ISSN](https://www.tandfonline.com/doi/full/10.1186/s12970-017-0177-8) |
 | `portionNutrients` | `per100g × g / 100`; energy as the source states it (EU 1169/2011 Annex XIV factors) | [Regulation (EU) 1169/2011](https://eur-lex.europa.eu/eli/reg/2011/1169/oj) |
+| `ironReferenceMg` | 11 mg men / 16 menstruating / 14 menopause / 11 after / 27 pregnant / 16 breastfeeding | [DGE/ÖGE reference values, 2024](https://www.dge.de/wissenschaft/referenzwerte/eisen/) |
+| `calculateEnergyAvailability` | `(intake − exercise kcal) / FFM`, low below 30 kcal/kg FFM | [Loucks & Thuma 2003](https://doi.org/10.1210/jc.2002-020369); [IOC REDs 2023](https://doi.org/10.1136/bjsports-2023-106994) |
 | `estimateOneRepMaxEpley` | `w · (1 + r/30)`, 1–12 reps | Epley, B. (1985). *Poundage Chart*. Boyd Epley Workout |
 | `estimateOneRepMaxBrzycki` | `w · 36 / (37 − r)`, 1–12 reps | Brzycki, M. (1993). *JOPERD* 64(1), 88–90 |
 

@@ -1,4 +1,4 @@
-import type { ActivityLevel, Goal, Nutrients, Sex, UnitSystem } from "@shapeshift/core";
+import type { ActivityLevel, FemaleStage, Goal, Nutrients, Sex, UnitSystem } from "@shapeshift/core";
 
 /**
  * The body. One record, shared by every phase.
@@ -19,6 +19,12 @@ export interface Profile {
   unitSystem: UnitSystem;
   /** Square avatar as a data URL, resized before upload. */
   avatar?: string;
+  /**
+   * Women only, and only if she says. Sets the iron reference, and pregnancy or
+   * breastfeeding pauses calorie targets -- the equations here aren't validated
+   * for either.
+   */
+  femaleStage?: FemaleStage;
 }
 
 /**

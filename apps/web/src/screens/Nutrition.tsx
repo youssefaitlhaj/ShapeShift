@@ -1,14 +1,25 @@
 import { Link } from "react-router-dom";
 import { useData } from "../data.js";
 import { StatCard } from "../components/StatCard.js";
-import { derive } from "../lib/derive.js";
+import { EnergyAvailabilityNotice, PausedTargetsNotice } from "../components/TargetNotices.js";
 import { label } from "../lib/format.js";
+import { isLowEnergyAvailability, nutritionTargets } from "../lib/targets.js";
 import type { Phase, ReadyProfile } from "../storage/types.js";
 
 export function Nutrition({ profile, phase }: { profile: ReadyProfile; phase: Phase }) {
   const { latest } = useData();
+  const targets = nutritionTargets(profile, phase, latest);
 
-  if (latest === null) {
+  if (targets.paused !== undefined) {
+    return (
+      <div className="stack">
+        <PausedTargetsNotice paused={targets.paused} />
+        <IronCard ironMg={targets.ironMg} profile={profile} />
+      </div>
+    );
+  }
+
+  if (latest === null || targets.derived === null) {
     return (
       <div className="card empty">
         <h2>Nothing to work from yet</h2>
@@ -22,7 +33,7 @@ export function Nutrition({ profile, phase }: { profile: ReadyProfile; phase: Ph
 
   // Targets always come from the phase you are in now, not the one the last
   // entry happened to fall in -- they describe what to eat today.
-  const d = derive(profile, phase, latest);
+  const d = targets.derived;
   const goalText =
     phase.goal === "cut"
       ? "20% below maintenance"
@@ -112,6 +123,46 @@ export function Nutrition({ profile, phase }: { profile: ReadyProfile; phase: Ph
           fills the remainder — so the three always add back to your target.
         </p>
       </section>
+      {(phase.goal === "cut" || isLowEnergyAvailability(targets)) && (
+        <EnergyAvailabilityNotice targets={targets} profile={profile} />
+      )}
+
+      <IronCard ironMg={targets.ironMg} profile={profile} />
     </div>
+  );
+}
+
+/** The iron reference for this person, and why it is that number. */
+function IronCard({ ironMg, profile }: { ironMg: number; profile: ReadyProfile }) {
+  const stage = profile.sex === "female" ? profile.femaleStage : undefined;
+  const why =
+    profile.sex === "male"
+      ? "the reference for men"
+      : stage === undefined
+        ? "the reference for women, assuming menstruation before 51 and not after — set your status under Profile if that's wrong"
+        : {
+            menstruating: "the reference for women who menstruate, to replace monthly losses",
+            menopause: "the reference around menopause",
+            "not-menstruating": "the reference without menstruation — the same as for men",
+            pregnant: "the reference in pregnancy, when blood volume rises",
+            breastfeeding: "the reference while breastfeeding",
+          }[stage];
+  return (
+    <section className="card stack" style={{ gap: 8 }}>
+      <div>
+        <p className="eyebrow" style={{ margin: 0 }}>
+          Iron
+        </p>
+        <h2 className="chart-title">{ironMg} mg a day</h2>
+      </div>
+      <p className="chart-note" style={{ margin: 0 }}>
+        {why.charAt(0).toUpperCase() + why.slice(1)}. A deficit makes it harder to reach: pulses, oats, red meat, spinach and
+        seeds carry the most, and vitamin C in the same meal helps it absorb.
+      </p>
+      <p className="source" style={{ margin: 0 }}>
+        DGE/ÖGE reference values (2024).{" "}
+        {profile.sex === "female" && stage === undefined && <Link to="/profile">Set your status</Link>}
+      </p>
+    </section>
   );
 }

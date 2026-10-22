@@ -16,6 +16,7 @@ export interface Per100g {
   carbsG: number;
   fatG: number;
   fiberG: number;
+  ironMg?: number;
 }
 
 export interface Product {
@@ -87,6 +88,10 @@ export function toProduct(raw: unknown): Product | null {
   if (per100g.kcal > 1000 || [per100g.proteinG, per100g.carbsG, per100g.fatG, per100g.fiberG].some((v) => v > 100)) {
     return null;
   }
+
+  // OFF stores every nutrient in grams, iron included; the app counts it in mg.
+  const ironG = num(n["iron_100g"]);
+  if (ironG !== undefined && ironG * 1000 <= 1000) per100g.ironMg = Math.round(ironG * 1000 * 10) / 10;
 
   const product: Product = { code, name: name.slice(0, 160), per100g };
   const brand = text(p["brands"]);
