@@ -22,6 +22,10 @@ export interface Food {
   per100g: Nutrients;
   servingLabel?: string;
   servingGrams?: number;
+  /** Drinks only: a serving, or the can or bottle, in ml. */
+  servingMl?: number;
+  /** Drinks only, and only when the label states it. */
+  caffeineMgPer100?: number;
 }
 
 /** As published: [code, German, English, kcal, protein, carbs, fat, fibre, iron mg] per 100 g. */
@@ -134,6 +138,8 @@ interface ProductBody {
   per100g: Nutrients;
   servingLabel?: string;
   servingGrams?: number;
+  servingMl?: number;
+  caffeineMgPer100?: number;
 }
 
 function productFood(p: ProductBody): Food {

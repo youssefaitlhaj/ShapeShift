@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { favoriteFoodSchema } from "./schemas.ts";
+import { drinkSchema, favoriteFoodSchema } from "./schemas.ts";
 import { isBarcode, toProduct } from "./openFoodFacts.ts";
 
 /** Trimmed from the live record for Ritter Sport, 4000417025005. */
@@ -66,6 +66,66 @@ describe("toProduct", () => {
   it("produces something the server accepts as a favourite", () => {
     const p = toProduct(RITTER)!;
     const result = favoriteFoodSchema.safeParse({ id: crypto.randomUUID(), source: "off", ...p });
+    expect(result.success, JSON.stringify(result.error?.issues)).toBe(true);
+  });
+});
+
+/** Trimmed from the live record for Red Bull, 90162602 -- kcal wrong by ten, kJ right. */
+const RED_BULL = {
+  code: "90162602",
+  product_name: "Red Bull Energy Drink",
+  brands: "Red Bull",
+  serving_size: "250 ml",
+  serving_quantity: 250,
+  serving_quantity_unit: "ml",
+  product_quantity: 250,
+  product_quantity_unit: "ml",
+  nutriments: {
+    "energy-kcal_100g": 463,
+    "energy-kj_100g": 194,
+    proteins_100g: 0,
+    carbohydrates_100g: 11,
+    fat_100g: 0,
+    caffeine_100g: 0.032,
+  },
+};
+
+describe("toProduct for drinks", () => {
+  it("takes the energy figure the macros agree with", () => {
+    expect(toProduct(RED_BULL)?.per100g.kcal).toBe(46);
+    // Agreeing figures are left as the label has them.
+    expect(toProduct(RITTER)?.per100g.kcal).toBe(496);
+  });
+
+  it("reads caffeine in mg and the serving in ml", () => {
+    const p = toProduct(RED_BULL)!;
+    expect(p.caffeineMgPer100).toBe(32);
+    expect(p.servingMl).toBe(250);
+  });
+
+  it("takes a can or small bottle as the serving when none is stated", () => {
+    const { serving_quantity: _q, serving_quantity_unit: _u, serving_size: _s, ...bottle } = RED_BULL;
+    expect(toProduct({ ...bottle, product_quantity: 500 })?.servingMl).toBe(500);
+    expect(toProduct({ ...bottle, product_quantity: 1500 })?.servingMl).toBeUndefined();
+  });
+
+  it("leaves caffeine out when the label doesn't state it", () => {
+    const { caffeine_100g: _c, ...rest } = RED_BULL.nutriments;
+    expect(toProduct({ ...RED_BULL, nutriments: rest })?.caffeineMgPer100).toBeUndefined();
+  });
+
+  it("makes a drink the server accepts", () => {
+    const p = toProduct(RED_BULL)!;
+    const drink = {
+      id: crypto.randomUUID(),
+      name: p.name,
+      brand: p.brand,
+      code: p.code,
+      servingMl: p.servingMl,
+      per100ml: p.per100g,
+      caffeineMgPer100ml: p.caffeineMgPer100,
+    };
+    const result = drinkSchema.safeParse(drink);
     expect(result.success, JSON.stringify(result.error?.issues)).toBe(true);
   });
 });

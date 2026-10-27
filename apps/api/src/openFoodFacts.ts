@@ -26,11 +26,16 @@ export interface Product {
   per100g: Per100g;
   servingLabel?: string;
   servingGrams?: number;
+  /** For a drink: what one serving holds, or the bottle or can when that is a serving's worth. */
+  servingMl?: number;
+  /** Only when the label states it; absent means unknown, never none. */
+  caffeineMgPer100?: number;
 }
 
 const PRODUCT_URL = "https://world.openfoodfacts.org/api/v2/product";
 const SEARCH_URL = "https://search.openfoodfacts.org/search";
-const FIELDS = "code,product_name,product_name_de,product_name_en,brands,serving_size,serving_quantity,nutriments";
+const FIELDS =
+  "code,product_name,product_name_de,product_name_en,brands,serving_size,serving_quantity,serving_quantity_unit,product_quantity,product_quantity_unit,nutriments";
 
 /** Overridable so a deployment can name itself and a contact, as OFF asks. */
 const USER_AGENT = process.env["OFF_USER_AGENT"] ?? "ShapeShift/0.1 (nutrition log)";
@@ -57,6 +62,31 @@ function text(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 }
 
+/** The largest container still taken as one serving: a 1 L carton yes, a 1.5 L bottle no. */
+const MAX_CONTAINER_SERVING_ML = 1000;
+
+/**
+ * Energy per 100 g, when OFF's kcal and kJ figures disagree.
+ *
+ * They're entered separately, and one is sometimes wrong by a factor of ten --
+ * OFF has Red Bull at 463 kcal next to a correct 194 kJ. Whichever agrees with
+ * the macros (Atwater 4/4/9, fibre 2) is the one the label actually says. Small
+ * gaps are rounding on the label and are left alone.
+ */
+function energyKcal(n: Nutriments): number | undefined {
+  const kcal = num(n["energy-kcal_100g"]);
+  const kj = num(n["energy-kj_100g"]);
+  const fromKj = kj === undefined ? undefined : kj / KJ_PER_KCAL;
+  if (kcal === undefined || fromKj === undefined) return kcal ?? fromKj;
+  if (Math.abs(kcal - fromKj) <= Math.max(2, 0.15 * Math.max(kcal, fromKj))) return kcal;
+  const macros =
+    4 * (num(n["proteins_100g"]) ?? 0) +
+    4 * (num(n["carbohydrates_100g"]) ?? 0) +
+    9 * (num(n["fat_100g"]) ?? 0) +
+    2 * (num(n["fiber_100g"]) ?? 0);
+  return Math.abs(kcal - macros) <= Math.abs(fromKj - macros) ? kcal : fromKj;
+}
+
 /**
  * Turns one OFF record into a product, or null when it can't be logged.
  *
@@ -71,8 +101,7 @@ export function toProduct(raw: unknown): Product | null {
   const p = raw as Record<string, unknown>;
   const code = text(p["code"]);
   const n = (p["nutriments"] ?? {}) as Nutriments;
-  const kj = num(n["energy-kj_100g"]);
-  const kcal = num(n["energy-kcal_100g"]) ?? (kj === undefined ? undefined : kj / KJ_PER_KCAL);
+  const kcal = energyKcal(n);
   const name = text(p["product_name_de"]) ?? text(p["product_name"]) ?? text(p["product_name_en"]);
   if (code === undefined || name === undefined || kcal === undefined) return null;
 
@@ -102,6 +131,16 @@ export function toProduct(raw: unknown): Product | null {
     product.servingGrams = servingGrams;
     if (servingLabel !== undefined) product.servingLabel = servingLabel.slice(0, 60);
   }
+
+  // Liquids: OFF keeps their values per 100 ml in the same _100g fields.
+  const servingMl = p["serving_quantity_unit"] === "ml" ? num(p["serving_quantity"]) : undefined;
+  const containerMl = p["product_quantity_unit"] === "ml" ? num(p["product_quantity"]) : undefined;
+  if (servingMl !== undefined && servingMl > 0 && servingMl <= 5000) product.servingMl = servingMl;
+  else if (containerMl !== undefined && containerMl > 0 && containerMl <= MAX_CONTAINER_SERVING_ML) product.servingMl = containerMl;
+
+  // Grams, like every OFF nutrient. Past 500 mg/100 ml is an entry error, not a drink.
+  const caffeineG = num(n["caffeine_100g"]);
+  if (caffeineG !== undefined && caffeineG * 1000 <= 500) product.caffeineMgPer100 = Math.round(caffeineG * 1000 * 10) / 10;
   return product;
 }
 
