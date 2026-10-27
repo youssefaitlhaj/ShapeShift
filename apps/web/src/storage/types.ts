@@ -252,6 +252,43 @@ export interface FavoriteFood {
 }
 
 /**
+ * A drink kept to log in one tap: "my protein shake", "oat flat white".
+ *
+ * Composition is per 100 ml, the way EU labels state it for liquids, so a label
+ * can be copied straight in.
+ */
+export interface Drink {
+  id: string;
+  name: string;
+  brand?: string;
+  /** The barcode, for a drink found in Open Food Facts: scanning it again finds this one. */
+  code?: string;
+  /** What a usual glass, cup or bottle holds. */
+  servingMl: number;
+  per100ml: Nutrients;
+  /** Absent for a drink with none -- and for one whose caffeine isn't known. */
+  caffeineMgPer100ml?: number;
+}
+
+/**
+ * Something drunk, on a day.
+ *
+ * The drink's composition is copied in, as a meal copies its foods: the log has
+ * to keep saying what you drank after the saved drink is edited or deleted.
+ */
+export interface DrinkLog {
+  id: string;
+  /** ISO date, e.g. "2026-10-27". */
+  drunkOn: string;
+  /** The preset key or saved drink it came from. A loose reference; may be gone. */
+  drinkId?: string;
+  name: string;
+  ml: number;
+  per100ml: Nutrients;
+  caffeineMgPer100ml?: number;
+}
+
+/**
  * The persistence boundary.
  *
  * Every method is async even though the current implementation is synchronous
@@ -292,4 +329,13 @@ export interface Store {
   listFavoriteFoods(): Promise<FavoriteFood[]>;
   saveFavoriteFood(food: FavoriteFood): Promise<void>;
   deleteFavoriteFood(id: string): Promise<void>;
+
+  listDrinks(): Promise<Drink[]>;
+  saveDrink(drink: Drink): Promise<void>;
+  deleteDrink(id: string): Promise<void>;
+
+  /** Oldest first, like meals. */
+  listDrinkLogs(): Promise<DrinkLog[]>;
+  saveDrinkLog(log: DrinkLog): Promise<void>;
+  deleteDrinkLog(id: string): Promise<void>;
 }

@@ -39,6 +39,8 @@ model User {
   savedMeals    SavedMeal[]
   favoriteFoods FavoriteFood[]
   mealPhotos    MealPhoto[]
+  drinks        Drink[]
+  drinkLogs     DrinkLog[]
 }
 
 /// A logged-in session.
@@ -264,6 +266,50 @@ model MealPhoto {
   /// A data URL, like Profile.avatar.
   data      String
   createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A drink kept to log again: "my protein shake", "oat flat white".
+model Drink {
+  id                 String @id @default(uuid())
+  userId             String
+  name               String
+  brand              String?
+  /// The barcode, for a drink found in Open Food Facts.
+  code               String?
+  /// What a usual glass, cup or bottle holds.
+  servingMl          Float
+  per100ml           Json
+  caffeineMgPer100ml Float?
+
+  updatedAt DateTime  @default(now()) @updatedAt
+  deletedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Something drunk, on a day.
+model DrinkLog {
+  id                 String  @id @default(uuid())
+  userId             String
+  /// ISO calendar date, as text -- see Entry.recordedAt.
+  drunkOn            String
+  /// The preset or saved drink it came from. Deliberately not a foreign key,
+  /// like Workout.planId: deleting a drink must not take its history along.
+  drinkId            String?
+  name               String
+  ml                 Float
+  /// Composition copied in, as a meal copies its foods.
+  per100ml           Json
+  caffeineMgPer100ml Float?
+
+  updatedAt DateTime  @default(now()) @updatedAt
+  deletedAt DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

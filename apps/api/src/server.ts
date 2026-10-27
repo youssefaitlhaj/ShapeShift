@@ -15,6 +15,8 @@ import { prisma } from "./prisma.ts";
 import {
   accountSchema,
   credentialsSchema,
+  drinkLogSchema,
+  drinkSchema,
   loginSchema,
   entrySchema,
   favoriteFoodSchema,
@@ -703,6 +705,100 @@ app.delete("/favorite-foods/:id", async (request, reply) => {
   return { ok: true };
 });
 
+// ---- Drinks ----------------------------------------------------------------
+
+const drinkFields = {
+  id: true,
+  name: true,
+  brand: true,
+  code: true,
+  servingMl: true,
+  per100ml: true,
+  caffeineMgPer100ml: true,
+} as const;
+
+const drinkLogFields = {
+  id: true,
+  drunkOn: true,
+  drinkId: true,
+  name: true,
+  ml: true,
+  per100ml: true,
+  caffeineMgPer100ml: true,
+} as const;
+
+app.get("/drinks", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  return prisma.drink.findMany({
+    where: { userId, deletedAt: null },
+    orderBy: { name: "asc" },
+    select: drinkFields,
+  });
+});
+
+app.put("/drinks/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const drink = drinkSchema.parse(request.body);
+  const existing = await prisma.drink.findUnique({ where: { id: drink.id } });
+  if (existing !== null && existing.userId !== userId) {
+    return reply.code(404).send({ error: "No such drink." });
+  }
+  const data = withNulls(drinkSchema, drink);
+  if (existing === null) await prisma.drink.create({ data: { ...data, userId } });
+  else await prisma.drink.update({ where: { id: drink.id }, data: { ...data, deletedAt: null } });
+  return drink;
+});
+
+app.delete("/drinks/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { id } = request.params as { id: string };
+  const { count } = await prisma.drink.updateMany({
+    where: { id, userId, deletedAt: null },
+    data: { deletedAt: new Date() },
+  });
+  if (count === 0) return reply.code(404).send({ error: "No such drink." });
+  return { ok: true };
+});
+
+app.get("/drink-logs", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  return prisma.drinkLog.findMany({
+    where: { userId, deletedAt: null },
+    orderBy: [{ drunkOn: "asc" }, { updatedAt: "asc" }],
+    select: drinkLogFields,
+  });
+});
+
+app.put("/drink-logs/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const log = drinkLogSchema.parse(request.body);
+  const existing = await prisma.drinkLog.findUnique({ where: { id: log.id } });
+  if (existing !== null && existing.userId !== userId) {
+    return reply.code(404).send({ error: "No such drink." });
+  }
+  const data = withNulls(drinkLogSchema, log);
+  if (existing === null) await prisma.drinkLog.create({ data: { ...data, userId } });
+  else await prisma.drinkLog.update({ where: { id: log.id }, data: { ...data, deletedAt: null } });
+  return log;
+});
+
+app.delete("/drink-logs/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { id } = request.params as { id: string };
+  const { count } = await prisma.drinkLog.updateMany({
+    where: { id, userId, deletedAt: null },
+    data: { deletedAt: new Date() },
+  });
+  if (count === 0) return reply.code(404).send({ error: "No such drink." });
+  return { ok: true };
+});
+
 /*
  * Meal photos.
  *
@@ -799,9 +895,11 @@ const syncWorkoutFields = { ...workoutFields, updatedAt: true, deletedAt: true }
 const syncMealFields = { ...mealFields, updatedAt: true, deletedAt: true } as const;
 const syncSavedMealFields = { ...savedMealFields, updatedAt: true, deletedAt: true } as const;
 const syncFavoriteFoodFields = { ...favoriteFoodFields, updatedAt: true, deletedAt: true } as const;
+const syncDrinkFields = { ...drinkFields, updatedAt: true, deletedAt: true } as const;
+const syncDrinkLogFields = { ...drinkLogFields, updatedAt: true, deletedAt: true } as const;
 
 async function snapshot(userId: string) {
-  const [profile, phases, entries, plans, workouts, meals, savedMeals, favoriteFoods] = await Promise.all([
+  const [profile, phases, entries, plans, workouts, meals, savedMeals, favoriteFoods, drinks, drinkLogs] = await Promise.all([
     prisma.profile.findUnique({
       where: { userId },
       select: { sex: true, birthDate: true, heightCm: true, unitSystem: true, avatar: true, femaleStage: true, updatedAt: true },
@@ -821,6 +919,12 @@ async function snapshot(userId: string) {
     }),
     prisma.savedMeal.findMany({ where: { userId }, orderBy: { name: "asc" }, select: syncSavedMealFields }),
     prisma.favoriteFood.findMany({ where: { userId }, orderBy: { name: "asc" }, select: syncFavoriteFoodFields }),
+    prisma.drink.findMany({ where: { userId }, orderBy: { name: "asc" }, select: syncDrinkFields }),
+    prisma.drinkLog.findMany({
+      where: { userId },
+      orderBy: [{ drunkOn: "asc" }, { updatedAt: "asc" }],
+      select: syncDrinkLogFields,
+    }),
   ]);
   return {
     profile,
@@ -831,6 +935,8 @@ async function snapshot(userId: string) {
     meals,
     savedMeals,
     favoriteFoods,
+    drinks,
+    drinkLogs,
     serverTime: new Date().toISOString(),
   };
 }
@@ -925,6 +1031,24 @@ app.post("/sync", async (request, reply) => {
       const data = { ...withNulls(favoriteFoodSchema, fields), deletedAt: deleted === true ? new Date() : null };
       if (existing === null) await tx.favoriteFood.create({ data: { ...data, userId } });
       else await tx.favoriteFood.update({ where: { id: fields.id }, data });
+    }
+
+    for (const drink of push.drinks) {
+      const { deleted, ...fields } = drink;
+      const existing = await tx.drink.findUnique({ where: { id: fields.id }, select: { userId: true } });
+      if (existing !== null && existing.userId !== userId) continue;
+      const data = { ...withNulls(drinkSchema, fields), deletedAt: deleted === true ? new Date() : null };
+      if (existing === null) await tx.drink.create({ data: { ...data, userId } });
+      else await tx.drink.update({ where: { id: fields.id }, data });
+    }
+
+    for (const log of push.drinkLogs) {
+      const { deleted, ...fields } = log;
+      const existing = await tx.drinkLog.findUnique({ where: { id: fields.id }, select: { userId: true } });
+      if (existing !== null && existing.userId !== userId) continue;
+      const data = { ...withNulls(drinkLogSchema, fields), deletedAt: deleted === true ? new Date() : null };
+      if (existing === null) await tx.drinkLog.create({ data: { ...data, userId } });
+      else await tx.drinkLog.update({ where: { id: fields.id }, data });
     }
   });
 

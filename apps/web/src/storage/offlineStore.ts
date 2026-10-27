@@ -1,7 +1,7 @@
 import { entriesInPhase } from "../lib/phases.js";
 import type { Tracked } from "../lib/merge.js";
 import { type LocalRepo, stamp } from "./localRepo.js";
-import type { Entry, Meal, Store, Workout } from "./types.js";
+import type { DrinkLog, Entry, Meal, Store, Workout } from "./types.js";
 
 /**
  * The store the app actually runs on once you are signed in.
@@ -32,6 +32,11 @@ function sortWorkouts(workouts: Workout[]): Workout[] {
 /** Oldest first; meals on the same day keep the order they were logged in. */
 function sortMeals(meals: Meal[]): Meal[] {
   return [...meals].sort((a, b) => a.eatenOn.localeCompare(b.eatenOn));
+}
+
+/** Oldest first, like meals. */
+function sortDrinkLogs(logs: DrinkLog[]): DrinkLog[] {
+  return [...logs].sort((a, b) => a.drunkOn.localeCompare(b.drunkOn));
 }
 
 /** Strips sync bookkeeping before anything above the storage layer sees it. */
@@ -182,6 +187,39 @@ export function createOfflineStore(repo: LocalRepo, onChange?: () => void): Stor
       const target = repo.read().favoriteFoods.find((f) => f.id === id);
       if (target === undefined) return;
       repo.saveFavoriteFood(stamp(plain(target), true));
+      changed();
+    },
+
+    async listDrinks() {
+      return live(repo.read().drinks).map(plain);
+    },
+
+    async saveDrink(drink) {
+      repo.saveDrink(stamp(drink));
+      changed();
+    },
+
+    async deleteDrink(id) {
+      const target = repo.read().drinks.find((d) => d.id === id);
+      if (target === undefined) return;
+      // Logged drinks carry their own copy of the composition, so none is lost.
+      repo.saveDrink(stamp(plain(target), true));
+      changed();
+    },
+
+    async listDrinkLogs() {
+      return sortDrinkLogs(live(repo.read().drinkLogs).map(plain));
+    },
+
+    async saveDrinkLog(log) {
+      repo.saveDrinkLog(stamp(log));
+      changed();
+    },
+
+    async deleteDrinkLog(id) {
+      const target = repo.read().drinkLogs.find((d) => d.id === id);
+      if (target === undefined) return;
+      repo.saveDrinkLog(stamp(plain(target), true));
       changed();
     },
   };

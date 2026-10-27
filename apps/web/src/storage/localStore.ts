@@ -1,4 +1,6 @@
 import type {
+  Drink,
+  DrinkLog,
   Entry,
   FavoriteFood,
   Meal,
@@ -21,6 +23,8 @@ const WORKOUTS_KEY = "shapeshift.workouts.v1";
 const MEALS_KEY = "shapeshift.meals.v1";
 const SAVED_MEALS_KEY = "shapeshift.savedMeals.v1";
 const FAVORITE_FOODS_KEY = "shapeshift.favoriteFoods.v1";
+const DRINKS_KEY = "shapeshift.drinks.v1";
+const DRINK_LOGS_KEY = "shapeshift.drinkLogs.v1";
 
 function upsertById<T extends { id: string }>(list: T[], record: T): T[] {
   const index = list.findIndex((r) => r.id === record.id);
@@ -201,5 +205,29 @@ export const localStore: Store = {
 
   async deleteFavoriteFood(id) {
     write(FAVORITE_FOODS_KEY, read<FavoriteFood[]>(FAVORITE_FOODS_KEY, []).filter((f) => f.id !== id));
+  },
+
+  async listDrinks() {
+    return read<Drink[]>(DRINKS_KEY, []);
+  },
+
+  async saveDrink(drink) {
+    write(DRINKS_KEY, upsertById(read<Drink[]>(DRINKS_KEY, []), drink));
+  },
+
+  async deleteDrink(id) {
+    write(DRINKS_KEY, read<Drink[]>(DRINKS_KEY, []).filter((d) => d.id !== id));
+  },
+
+  async listDrinkLogs() {
+    return [...read<DrinkLog[]>(DRINK_LOGS_KEY, [])].sort((a, b) => a.drunkOn.localeCompare(b.drunkOn));
+  },
+
+  async saveDrinkLog(log) {
+    write(DRINK_LOGS_KEY, upsertById(read<DrinkLog[]>(DRINK_LOGS_KEY, []), log));
+  },
+
+  async deleteDrinkLog(id) {
+    write(DRINK_LOGS_KEY, read<DrinkLog[]>(DRINK_LOGS_KEY, []).filter((d) => d.id !== id));
   },
 };

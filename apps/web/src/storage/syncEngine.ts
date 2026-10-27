@@ -10,6 +10,8 @@ import {
 } from "../lib/merge.js";
 import type { LocalRepo, LocalSnapshot } from "./localRepo.js";
 import type {
+  Drink,
+  DrinkLog,
   Entry,
   FavoriteFood,
   Meal,
@@ -49,6 +51,9 @@ interface ServerSnapshot {
   meals?: (Meal & ServerRecord)[];
   savedMeals?: (SavedMeal & ServerRecord)[];
   favoriteFoods?: (FavoriteFood & ServerRecord)[];
+  // And on a server that predates drinks.
+  drinks?: (Drink & ServerRecord)[];
+  drinkLogs?: (DrinkLog & ServerRecord)[];
   serverTime: string;
 }
 
@@ -115,6 +120,8 @@ function visible(snapshot: LocalSnapshot): string {
     meals: list(snapshot.meals),
     savedMeals: list(snapshot.savedMeals),
     favoriteFoods: list(snapshot.favoriteFoods),
+    drinks: list(snapshot.drinks),
+    drinkLogs: list(snapshot.drinkLogs),
   });
 }
 
@@ -126,6 +133,8 @@ export interface SyncPlan {
   meals: MergePlan<Meal>;
   savedMeals: MergePlan<SavedMeal>;
   favoriteFoods: MergePlan<FavoriteFood>;
+  drinks: MergePlan<Drink>;
+  drinkLogs: MergePlan<DrinkLog>;
   /** Profile conflicts are folded in as a single pseudo-record. */
   profile: { local: Tracked<Profile> | null; server: Tracked<Profile> | null; conflict: boolean };
   server: ServerSnapshot;
@@ -139,7 +148,9 @@ export type AnyConflict =
   | (Conflict<Workout> & { kind: "workout" })
   | (Conflict<Meal> & { kind: "meal" })
   | (Conflict<SavedMeal> & { kind: "savedMeal" })
-  | (Conflict<FavoriteFood> & { kind: "favoriteFood" });
+  | (Conflict<FavoriteFood> & { kind: "favoriteFood" })
+  | (Conflict<Drink> & { kind: "drink" })
+  | (Conflict<DrinkLog> & { kind: "drinkLog" });
 
 export function conflictsOf(plan: SyncPlan): AnyConflict[] {
   return [
@@ -150,6 +161,8 @@ export function conflictsOf(plan: SyncPlan): AnyConflict[] {
     ...plan.meals.conflicts.map((c) => ({ ...c, kind: "meal" as const })),
     ...plan.savedMeals.conflicts.map((c) => ({ ...c, kind: "savedMeal" as const })),
     ...plan.favoriteFoods.conflicts.map((c) => ({ ...c, kind: "favoriteFood" as const })),
+    ...plan.drinks.conflicts.map((c) => ({ ...c, kind: "drink" as const })),
+    ...plan.drinkLogs.conflicts.map((c) => ({ ...c, kind: "drinkLog" as const })),
   ];
 }
 
@@ -181,6 +194,8 @@ export async function planSync(repo: LocalRepo): Promise<SyncPlan> {
   const serverMeals = (server.meals ?? []).map(toTracked);
   const serverSavedMeals = (server.savedMeals ?? []).map(toTracked);
   const serverFavoriteFoods = (server.favoriteFoods ?? []).map(toTracked);
+  const serverDrinks = (server.drinks ?? []).map(toTracked);
+  const serverDrinkLogs = (server.drinkLogs ?? []).map(toTracked);
   const serverProfile =
     server.profile === null ? null : (stripNulls(server.profile) as Tracked<Profile>);
 
@@ -204,6 +219,8 @@ export async function planSync(repo: LocalRepo): Promise<SyncPlan> {
     meals: mergeRecords(local.meals, serverMeals, marks),
     savedMeals: mergeRecords(local.savedMeals, serverSavedMeals, marks),
     favoriteFoods: mergeRecords(local.favoriteFoods, serverFavoriteFoods, marks),
+    drinks: mergeRecords(local.drinks, serverDrinks, marks),
+    drinkLogs: mergeRecords(local.drinkLogs, serverDrinkLogs, marks),
     profile: { local: local.profile, server: serverProfile, conflict: profileConflict },
     server,
     marks,
@@ -233,6 +250,8 @@ export async function applySync(
   const meals = applyResolutions(plan.meals, choices);
   const savedMeals = applyResolutions(plan.savedMeals, choices);
   const favoriteFoods = applyResolutions(plan.favoriteFoods, choices);
+  const drinks = applyResolutions(plan.drinks, choices);
+  const drinkLogs = applyResolutions(plan.drinkLogs, choices);
 
   const keepLocalProfile = plan.profile.conflict
     ? profileChoice === "local"
@@ -253,6 +272,8 @@ export async function applySync(
       meals: meals.toServer.map(toWire),
       savedMeals: savedMeals.toServer.map(toWire),
       favoriteFoods: favoriteFoods.toServer.map(toWire),
+      drinks: drinks.toServer.map(toWire),
+      drinkLogs: drinkLogs.toServer.map(toWire),
     }),
   });
 
@@ -282,6 +303,8 @@ export async function applySync(
       confirmed.favoriteFoods === undefined
         ? local.favoriteFoods
         : confirmed.favoriteFoods.map(toTracked),
+    drinks: confirmed.drinks === undefined ? local.drinks : confirmed.drinks.map(toTracked),
+    drinkLogs: confirmed.drinkLogs === undefined ? local.drinkLogs : confirmed.drinkLogs.map(toTracked),
   };
 
   const unresolvedIds = new Set([
@@ -292,6 +315,8 @@ export async function applySync(
     ...meals.conflicts.map((c) => c.id),
     ...savedMeals.conflicts.map((c) => c.id),
     ...favoriteFoods.conflicts.map((c) => c.id),
+    ...drinks.conflicts.map((c) => c.id),
+    ...drinkLogs.conflicts.map((c) => c.id),
   ]);
   next.phases = keepUnresolved(next.phases, plan.phases, unresolvedIds);
   next.entries = keepUnresolved(next.entries, plan.entries, unresolvedIds);
@@ -300,6 +325,8 @@ export async function applySync(
   next.meals = keepUnresolved(next.meals, plan.meals, unresolvedIds);
   next.savedMeals = keepUnresolved(next.savedMeals, plan.savedMeals, unresolvedIds);
   next.favoriteFoods = keepUnresolved(next.favoriteFoods, plan.favoriteFoods, unresolvedIds);
+  next.drinks = keepUnresolved(next.drinks, plan.drinks, unresolvedIds);
+  next.drinkLogs = keepUnresolved(next.drinkLogs, plan.drinkLogs, unresolvedIds);
   if (plan.profile.conflict && profileChoice === undefined && plan.profile.local !== null) {
     next.profile = plan.profile.local;
   }

@@ -9,6 +9,8 @@ import {
 } from "react";
 import { localStore } from "./storage/localStore.js";
 import type {
+  Drink,
+  DrinkLog,
   Entry,
   FavoriteFood,
   Meal,
@@ -67,6 +69,14 @@ interface DataContextValue {
   favoriteFoods: FavoriteFood[];
   saveFavoriteFood(food: FavoriteFood): Promise<void>;
   deleteFavoriteFood(id: string): Promise<void>;
+  /** Saved drinks, alphabetical. */
+  drinks: Drink[];
+  saveDrink(drink: Drink): Promise<void>;
+  deleteDrink(id: string): Promise<void>;
+  /** Everything drunk, oldest day first. */
+  drinkLogs: DrinkLog[];
+  saveDrinkLog(log: DrinkLog): Promise<void>;
+  deleteDrinkLog(id: string): Promise<void>;
 }
 
 function sortPlans(plans: TrainingPlan[]): TrainingPlan[] {
@@ -96,11 +106,13 @@ export function DataProvider({
   const [meals, setMeals] = useState<Meal[]>([]);
   const [savedMeals, setSavedMeals] = useState<SavedMeal[]>([]);
   const [favoriteFoods, setFavoriteFoods] = useState<FavoriteFood[]>([]);
+  const [drinks, setDrinks] = useState<Drink[]>([]);
+  const [drinkLogs, setDrinkLogs] = useState<DrinkLog[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const [p, ph, e, pl, w, m, sm, ff] = await Promise.all([
+      const [p, ph, e, pl, w, m, sm, ff, dr, dl] = await Promise.all([
         store.getProfile(),
         store.listPhases(),
         store.listEntries(),
@@ -109,6 +121,8 @@ export function DataProvider({
         store.listMeals(),
         store.listSavedMeals(),
         store.listFavoriteFoods(),
+        store.listDrinks(),
+        store.listDrinkLogs(),
       ]);
       if (cancelled) return;
       setProfile(p);
@@ -119,6 +133,8 @@ export function DataProvider({
       setMeals(m);
       setSavedMeals(byName(sm));
       setFavoriteFoods(byName(ff));
+      setDrinks(byName(dr));
+      setDrinkLogs(dl);
       setLoading(false);
     })();
     return () => {
@@ -280,6 +296,38 @@ export function DataProvider({
     [store],
   );
 
+  const saveDrink = useCallback(
+    async (drink: Drink) => {
+      await store.saveDrink(drink);
+      setDrinks(byName(await store.listDrinks()));
+    },
+    [store],
+  );
+
+  const deleteDrink = useCallback(
+    async (id: string) => {
+      await store.deleteDrink(id);
+      setDrinks(byName(await store.listDrinks()));
+    },
+    [store],
+  );
+
+  const saveDrinkLog = useCallback(
+    async (log: DrinkLog) => {
+      await store.saveDrinkLog(log);
+      setDrinkLogs(await store.listDrinkLogs());
+    },
+    [store],
+  );
+
+  const deleteDrinkLog = useCallback(
+    async (id: string) => {
+      await store.deleteDrinkLog(id);
+      setDrinkLogs(await store.listDrinkLogs());
+    },
+    [store],
+  );
+
   const value = useMemo<DataContextValue>(
     () => ({
       loading,
@@ -314,6 +362,12 @@ export function DataProvider({
       favoriteFoods,
       saveFavoriteFood,
       deleteFavoriteFood,
+      drinks,
+      saveDrink,
+      deleteDrink,
+      drinkLogs,
+      saveDrinkLog,
+      deleteDrinkLog,
     }),
     [
       loading,
@@ -343,6 +397,12 @@ export function DataProvider({
       favoriteFoods,
       saveFavoriteFood,
       deleteFavoriteFood,
+      drinks,
+      saveDrink,
+      deleteDrink,
+      drinkLogs,
+      saveDrinkLog,
+      deleteDrinkLog,
     ],
   );
 

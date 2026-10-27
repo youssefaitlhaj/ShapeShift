@@ -285,6 +285,37 @@ export const favoriteFoodSchema = z.object({
   servingGrams: z.number().positive().max(5000).optional(),
 });
 
+/*
+ * Drinks. Composition is stated per 100 ml, as EU labels state it for liquids,
+ * and is bounded like food per 100 g. Caffeine is capped well above espresso
+ * (~130 mg/100 ml); nothing drunk by the cup comes near it.
+ */
+const ml = z.number().positive().max(5000);
+const caffeine = z.number().min(0).max(500).optional();
+const drinkName = z.string().trim().min(1).max(80);
+
+export const drinkSchema = z.object({
+  id: z.string().uuid(),
+  name: drinkName,
+  brand,
+  /** The barcode, for a drink found in Open Food Facts: scanning it again finds this one. */
+  code: foodCode.optional(),
+  servingMl: ml,
+  per100ml: per100gSchema,
+  caffeineMgPer100ml: caffeine,
+});
+
+export const drinkLogSchema = z.object({
+  id: z.string().uuid(),
+  drunkOn: isoDate,
+  /** A saved drink's id or a preset's key -- a loose reference, so not a uuid. */
+  drinkId: z.string().trim().min(1).max(60).optional(),
+  name: drinkName,
+  ml,
+  per100ml: per100gSchema,
+  caffeineMgPer100ml: caffeine,
+});
+
 /**
  * A meal photo: a downscaled WebP or JPEG, inlined as a data URL like the
  * avatar. Capped so one table can't become the place a database fills up.
@@ -322,4 +353,7 @@ export const syncPushSchema = z.object({
     .array(favoriteFoodSchema.extend({ deleted: z.boolean().optional() }))
     .max(1000)
     .default([]),
+  // Defaulted for clients built before drinks.
+  drinks: z.array(drinkSchema.extend({ deleted: z.boolean().optional() })).max(500).default([]),
+  drinkLogs: z.array(drinkLogSchema.extend({ deleted: z.boolean().optional() })).max(50_000).default([]),
 });
