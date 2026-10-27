@@ -25,6 +25,8 @@ import { NutritionNav } from "./components/NutritionNav.js";
 import { Diets } from "./screens/Diets.js";
 import { FoodLog } from "./screens/FoodLog.js";
 import { MealEditor } from "./screens/MealEditor.js";
+import { MyMeals } from "./screens/MyMeals.js";
+import { SavedMealEditor } from "./screens/SavedMealEditor.js";
 import { useWorkoutDraft } from "./lib/useWorkoutDraft.js";
 
 import { isReady } from "./storage/types.js";
@@ -222,6 +224,30 @@ export function App() {
             element={
               <NutritionPage title="Meal" lead="Change a portion, add what you missed, or remove it.">
                 <MealEditor />
+              </NutritionPage>
+            }
+          />
+          <Route
+            path="/nutrition/my-meals"
+            element={
+              <NutritionPage title="My meals" lead="Meals you have often, put together once and logged in a tap.">
+                <MyMeals />
+              </NutritionPage>
+            }
+          />
+          <Route
+            path="/nutrition/my-meals/new"
+            element={
+              <NutritionPage title="New meal" lead="A name and what's in it. You can change portions each time you log it.">
+                <SavedMealEditor />
+              </NutritionPage>
+            }
+          />
+          <Route
+            path="/nutrition/my-meals/:id"
+            element={
+              <NutritionPage title="My meal" lead="Change what's in it, rename it, or delete it.">
+                <SavedMealEditor />
               </NutritionPage>
             }
           />

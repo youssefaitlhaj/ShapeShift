@@ -2,9 +2,9 @@ import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ConfirmDialog } from "../components/ConfirmDialog.js";
 import { DateField } from "../components/DateField.js";
-import { FoodPicker, NutrientLine } from "../components/FoodPicker.js";
+import { FoodPicker } from "../components/FoodPicker.js";
+import { IngredientList, withGrams } from "../components/IngredientList.js";
 import { MealPhoto } from "../components/MealPhoto.js";
-import { NumberField } from "../components/NumberField.js";
 import { Spinner } from "../components/Spinner.js";
 import { useAuth } from "../auth.js";
 import { useData } from "../data.js";
@@ -13,11 +13,7 @@ import {
   SLOTS,
   SLOT_LABEL,
   copyItems,
-  grams as fmtGrams,
-  itemNutrients,
-  kcal as fmtKcal,
   localToday,
-  mealNutrients,
   mealTitle,
   slotForHour,
 } from "../lib/nutrition.js";
@@ -133,7 +129,6 @@ export function MealEditor() {
   }
 
   const back = `/nutrition/log${draft.eatenOn === localToday() ? "" : `?date=${draft.eatenOn}`}`;
-  const total = mealNutrients(draft);
 
   async function onPhoto(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -163,10 +158,7 @@ export function MealEditor() {
   }
 
   function setGrams(itemId: string, grams: number | undefined) {
-    setDraft((d) => ({
-      ...d,
-      items: d.items.map((i) => (i.id === itemId && grams !== undefined && grams > 0 ? { ...i, grams } : i)),
-    }));
+    setDraft((d) => ({ ...d, items: withGrams(d.items, itemId, grams) }));
   }
 
   async function save() {
@@ -376,54 +368,11 @@ export function MealEditor() {
             Add each part with its weight: scan the packet, search the food table, or type it from a label.
           </p>
         ) : (
-          <ul className="ingredient-list">
-            {draft.items.map((item) => {
-              const n = itemNutrients(item);
-              return (
-                <li key={item.id} className="ingredient">
-                  <span className="ingredient-name">
-                    {item.name}
-                    {item.brand !== undefined && <span className="food-row-sub">{item.brand}</span>}
-                  </span>
-                  {item.grams !== undefined ? (
-                    <span className="ingredient-grams">
-                      <NumberField
-                        value={item.grams}
-                        onChange={(g) => setGrams(item.id, g)}
-                        max={5000}
-                        ariaLabel={`Grams of ${item.name}`}
-                        className="set-input"
-                      />
-                      <span className="hint">g</span>
-                    </span>
-                  ) : (
-                    <span className="hint">as typed</span>
-                  )}
-                  <span className="ingredient-figures">
-                    {fmtKcal(n.kcal)} kcal
-                    <span>P {fmtGrams(n.proteinG)} g</span>
-                  </span>
-                  <button
-                    type="button"
-                    className="icon-btn set-remove"
-                    aria-label={`Remove ${item.name}`}
-                    onClick={() => setDraft((d) => ({ ...d, items: d.items.filter((i) => i.id !== item.id) }))}
-                  >
-                    ✕
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        {draft.items.length > 0 && (
-          <div className="meal-total">
-            <span className="eyebrow" style={{ margin: 0 }}>
-              Total
-            </span>
-            <NutrientLine n={total} />
-          </div>
+          <IngredientList
+            items={draft.items}
+            onGrams={setGrams}
+            onRemove={(itemId) => setDraft((d) => ({ ...d, items: d.items.filter((i) => i.id !== itemId) }))}
+          />
         )}
       </section>
 
@@ -464,6 +413,11 @@ export function MealEditor() {
           initialQuery={picking.query}
           onPick={(item) => {
             setDraft((d) => ({ ...d, items: [...d.items, item] }));
+            setPicking(null);
+          }}
+          onPickSaved={(saved) => {
+            // A saved meal adds its foods to the plate, under fresh ids.
+            setDraft((d) => ({ ...d, name: d.name.trim() === "" && d.items.length === 0 ? saved.name : d.name, items: [...d.items, ...copyItems(saved.items, newId)] }));
             setPicking(null);
           }}
           onClose={() => setPicking(null)}
