@@ -25,6 +25,7 @@ import { NutritionNav } from "./components/NutritionNav.js";
 import { Diets } from "./screens/Diets.js";
 import { FoodLog } from "./screens/FoodLog.js";
 import { MealEditor } from "./screens/MealEditor.js";
+import { Drinks } from "./screens/Drinks.js";
 import { MyMeals } from "./screens/MyMeals.js";
 import { SavedMealEditor } from "./screens/SavedMealEditor.js";
 import { useWorkoutDraft } from "./lib/useWorkoutDraft.js";
@@ -224,6 +225,14 @@ export function App() {
             element={
               <NutritionPage title="Meal" lead="Change a portion, add what you missed, or remove it.">
                 <MealEditor />
+              </NutritionPage>
+            }
+          />
+          <Route
+            path="/nutrition/drinks"
+            element={
+              <NutritionPage title="Drinks" lead="Water, coffee, shakes and the rest — how much, and what's in it.">
+                <Drinks profile={profile} />
               </NutritionPage>
             }
           />

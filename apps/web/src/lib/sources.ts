@@ -119,6 +119,16 @@ export const SOURCE_GROUPS: readonly SourceGroup[] = [
         usedFor: "Fibre: at least 30 g a day for adults",
         url: "https://www.dge.de/wissenschaft/referenzwerte/ballaststoffe/",
       },
+      {
+        cite: "EFSA Panel on Dietetic Products, Nutrition, and Allergies (2010). Scientific Opinion on Dietary reference values for water. EFSA Journal 8(3):1459.",
+        usedFor: "Water: 2.0 L a day for women and 2.5 L for men from food and drinks; 2.3 L pregnant, 2.7 L breastfeeding",
+        url: "https://doi.org/10.2903/j.efsa.2010.1459",
+      },
+      {
+        cite: "EFSA Panel on Dietetic Products, Nutrition and Allergies (2015). Scientific Opinion on the safety of caffeine. EFSA Journal 13(5):4102.",
+        usedFor: "Caffeine: 400 mg a day for adults, 200 mg in pregnancy and breastfeeding; caffeine in the preset drinks",
+        url: "https://doi.org/10.2903/j.efsa.2015.4102",
+      },
     ],
   },
   {
@@ -185,4 +195,6 @@ export const OWN_CHOICES: readonly string[] = [
   "Exercise energy for energy availability is estimated as what your activity level adds over a sedentary day, not measured.",
   "The sample diet days are composed for ShapeShift from food-table values; they are not copied from a published meal plan.",
   "Training programs in the Plans library each link to their own source.",
+  "Drinks are counted against four fifths of EFSA's water intake, assuming about a fifth comes from food.",
+  "Preset drinks use typical values for a plain version — a protein shake is one 30 g scoop of whey in 300 ml of water. Save your own from the label for exact figures.",
 ];

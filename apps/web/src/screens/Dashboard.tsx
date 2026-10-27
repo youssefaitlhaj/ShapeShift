@@ -1,15 +1,17 @@
+import { sumNutrients } from "@shapeshift/core";
 import { Link } from "react-router-dom";
 import { useData } from "../data.js";
 import { IntakeMeters } from "../components/IntakeMeters.js";
 import { StatCard } from "../components/StatCard.js";
 import { dayNutrients, kcal, localToday } from "../lib/nutrition.js";
+import { dayDrinkNutrients, drinkDay, drinkGoalMl, volume } from "../lib/drinks.js";
 import { nutritionTargets } from "../lib/targets.js";
 import { derive } from "../lib/derive.js";
 import { fmt, formatDate, label, massLabel, massOut } from "../lib/format.js";
 import type { Phase, ReadyProfile } from "../storage/types.js";
 
 export function Dashboard({ profile, phase }: { profile: ReadyProfile; phase: Phase }) {
-  const { latest, previous, entries, phaseOf, meals } = useData();
+  const { latest, previous, entries, phaseOf, meals, drinkLogs } = useData();
 
   if (latest === null) {
     return (
@@ -32,7 +34,9 @@ export function Dashboard({ profile, phase }: { profile: ReadyProfile; phase: Ph
   // Today's eating is measured against the phase you are in now, as on the log.
   const plan = nutritionTargets(profile, phase, latest);
   const target = plan.derived;
-  const eatenToday = dayNutrients(meals, localToday());
+  const today = localToday();
+  const eatenToday = sumNutrients([dayNutrients(meals, today), dayDrinkNutrients(drinkLogs, today)]);
+  const drunkToday = drinkDay(drinkLogs, today);
 
   return (
     <div className="stack">
@@ -184,6 +188,9 @@ export function Dashboard({ profile, phase }: { profile: ReadyProfile; phase: Ph
           </Link>
         </div>
         <IntakeMeters eaten={eatenToday} targets={target} only={["kcal", "protein"]} />
+        <p className="source" style={{ margin: 0 }}>
+          Drinks: {volume(drunkToday.ml)} of {volume(drinkGoalMl(profile))} · <Link to="/nutrition/drinks">log a drink</Link>
+        </p>
       </section>
 
       {now.missing.length === 0 && before === null && (

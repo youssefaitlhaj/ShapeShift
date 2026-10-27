@@ -1,3 +1,4 @@
+import { sumNutrients } from "@shapeshift/core";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { DateField } from "../components/DateField.js";
@@ -8,6 +9,7 @@ import { useData } from "../data.js";
 import { EnergyAvailabilityNotice } from "../components/TargetNotices.js";
 import { nutritionTargets } from "../lib/targets.js";
 import { formatDate } from "../lib/format.js";
+import { dayDrinkNutrients, drinkDay, drinkGoalMl, volume } from "../lib/drinks.js";
 import {
   SLOTS,
   SLOT_LABEL,
@@ -30,7 +32,7 @@ const newId = () => crypto.randomUUID();
  * calculates. Any day can be opened -- yesterday's forgotten dinner included.
  */
 export function FoodLog({ profile, phase }: { profile: ReadyProfile; phase: Phase }) {
-  const { meals, latest, saveMeal } = useData();
+  const { meals, drinkLogs, latest, saveMeal } = useData();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const today = localToday();
@@ -43,7 +45,10 @@ export function FoodLog({ profile, phase }: { profile: ReadyProfile; phase: Phas
   const plan = nutritionTargets(profile, phase, latest);
   const targets = plan.derived;
   const todays = dayMeals(meals, date);
-  const eaten = dayNutrients(meals, date);
+  // Drinks count too: a protein shake's protein is the day's protein.
+  const eaten = sumNutrients([dayNutrients(meals, date), dayDrinkNutrients(drinkLogs, date)]);
+  const drunk = drinkDay(drinkLogs, date);
+  const drinkGoal = drinkGoalMl(profile);
 
   async function log(slot: MealSlot, items: MealItem[], name?: string) {
     setError(null);
@@ -185,6 +190,24 @@ export function FoodLog({ profile, phase }: { profile: ReadyProfile; phase: Phas
           </section>
         );
       })}
+
+      <section className="card stack" style={{ gap: 10 }}>
+        <div className="row spread">
+          <h2 className="chart-title">
+            Drinks
+            {drunk.count > 0 && (
+              <span className="meal-kcal">
+                {" "}
+                · {volume(drunk.ml)} of {volume(drinkGoal)}
+                {drunk.kcal >= 1 && ` · ${kcal(drunk.kcal)} kcal`}
+              </span>
+            )}
+          </h2>
+          <Link className="btn" to={`/nutrition/drinks${date === today ? "" : `?${query}`}`}>
+            {drunk.count > 0 ? "Drinks" : "Add a drink"}
+          </Link>
+        </div>
+      </section>
 
       {adding !== null && (
         <FoodPicker

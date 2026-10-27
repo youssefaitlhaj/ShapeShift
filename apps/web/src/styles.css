@@ -46,6 +46,7 @@
   --series-carbs: #7556d1;
   --series-fiber: #bf3f7d;
   --series-iron: #8a6a5c;
+  --series-caffeine: #9c6b1e;
 
   --good: #0f7a4f;
   --warn: #9a5b00;
@@ -95,6 +96,7 @@
     --series-carbs: #9a80ee;
     --series-fiber: #df6aa3;
     --series-iron: #b9978a;
+    --series-caffeine: #d39a45;
 
     --good: #4bbd85;
     --warn: #d9a441;
@@ -131,6 +133,7 @@
   --series-carbs: #9a80ee;
   --series-fiber: #df6aa3;
   --series-iron: #b9978a;
+  --series-caffeine: #d39a45;
 
   --good: #4bbd85;
   --warn: #d9a441;
@@ -3492,4 +3495,83 @@ body {
   .meters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* Drinks. Water takes the default blue of the bars and meters; caffeine its own hue. */
+.meter-fill[data-series="caffeine"] {
+  background: var(--series-caffeine);
+}
+
+.hbar[data-series="water"] {
+  background: var(--series-weight);
+}
+
+.drink-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 6px;
+}
+
+.drink-tile {
+  display: grid;
+  gap: 2px;
+  padding: 10px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--card-sunk);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.drink-tile:hover {
+  border-color: var(--ink-3);
+  background: var(--card);
+}
+
+.drink-tile-name {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.drink-tile-sub {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+/* Each day's bar sits in a slot of equal height, so the goal marks line up into one rule. */
+.drink-bars {
+  gap: 3px;
+}
+
+/* A day with nothing drunk has no bar; the label rule is the baseline. */
+.drink-bars .bar {
+  min-height: 0;
+}
+
+/* Thirty columns are narrower than a date: a label spills over its unlabelled neighbours. */
+.drink-bars .bar-label {
+  overflow: visible;
+}
+
+.bar-slot {
+  position: relative;
+  display: grid;
+  align-items: end;
+  min-height: 0;
+}
+
+.bar-goal {
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  border-top: 1px dashed var(--ink-3);
+  pointer-events: none;
+}
+
+.drink-shares .hbar-row {
+  grid-template-columns: minmax(80px, 140px) 1fr auto;
 }
