@@ -26,6 +26,7 @@ import { Diets } from "./screens/Diets.js";
 import { FoodLog } from "./screens/FoodLog.js";
 import { MealEditor } from "./screens/MealEditor.js";
 import { Drinks } from "./screens/Drinks.js";
+import { Supplements } from "./screens/Supplements.js";
 import { MyMeals } from "./screens/MyMeals.js";
 import { SavedMealEditor } from "./screens/SavedMealEditor.js";
 import { useWorkoutDraft } from "./lib/useWorkoutDraft.js";
@@ -233,6 +234,14 @@ export function App() {
             element={
               <NutritionPage title="Drinks" lead="Water, coffee, shakes and the rest — how much, and what's in it.">
                 <Drinks profile={profile} />
+              </NutritionPage>
+            }
+          />
+          <Route
+            path="/nutrition/supplements"
+            element={
+              <NutritionPage title="Supplements" lead="What you take, when to take it, and which days you did.">
+                <Supplements />
               </NutritionPage>
             }
           />

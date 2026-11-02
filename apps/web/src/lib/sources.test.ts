@@ -17,7 +17,7 @@ describe("the sources page", () => {
   /*
    * A citation added in code but not on the page would leave users unable to
    * check that number. Every DOI and reference URL cited in the engine, the diet
-   * library and the drinks has to appear here too.
+   * library, the drinks and the supplements has to appear here too.
    */
   it("covers every reference cited in the calculation code and the diets", () => {
     const listed = all.map((s) => s.url).join("\n");
@@ -27,6 +27,7 @@ describe("the sources page", () => {
         .map((f) => new URL(`../../../../packages/core/src/${f}`, import.meta.url)),
       new URL("./diets.ts", import.meta.url),
       new URL("./drinks.ts", import.meta.url),
+      new URL("./supplements.ts", import.meta.url),
     ];
     const cited = new Set<string>();
     for (const file of files) {

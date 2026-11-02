@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useData } from "../data.js";
 import { IntakeMeters } from "../components/IntakeMeters.js";
 import { StatCard } from "../components/StatCard.js";
+import { SupplementStrip } from "../components/SupplementStrip.js";
 import { dayNutrients, kcal, localToday } from "../lib/nutrition.js";
 import { dayDrinkNutrients, drinkDay, drinkGoalMl, volume } from "../lib/drinks.js";
 import { nutritionTargets } from "../lib/targets.js";
@@ -15,12 +16,15 @@ export function Dashboard({ profile, phase }: { profile: ReadyProfile; phase: Ph
 
   if (latest === null) {
     return (
-      <div className="card empty">
-        <h2>No measurements yet</h2>
-        <p>Log your weight to get started. Everything else is optional.</p>
-        <Link className="btn" to="/log">
-          Log first entry
-        </Link>
+      <div className="stack">
+        <SupplementStrip />
+        <div className="card empty">
+          <h2>No measurements yet</h2>
+          <p>Log your weight to get started. Everything else is optional.</p>
+          <Link className="btn" to="/log">
+            Log first entry
+          </Link>
+        </div>
       </div>
     );
   }
@@ -52,6 +56,8 @@ export function Dashboard({ profile, phase }: { profile: ReadyProfile; phase: Ph
           Log entry
         </Link>
       </div>
+
+      <SupplementStrip />
 
       <div className="grid">
         <StatCard

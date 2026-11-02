@@ -189,3 +189,26 @@ export async function searchProducts(query: string): Promise<Food[]> {
   const products = await request<ProductBody[]>(`/foods/search?q=${encodeURIComponent(query)}`);
   return products.map(productFood);
 }
+
+/** A supplement as a label names it. Not a `Food`: it needs no energy, and isn't counted as one. */
+export interface SupplementProduct {
+  code: string;
+  name: string;
+  brand?: string;
+  dose?: string;
+}
+
+/** A supplement by barcode, or null when Open Food Facts doesn't have it. Needs a connection. */
+export async function lookupSupplement(code: string): Promise<SupplementProduct | null> {
+  try {
+    return await request<SupplementProduct>(`/supplements/product/${code}`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+/** Supplements by name, sold in Germany. Needs a connection. */
+export function searchSupplementProducts(query: string): Promise<SupplementProduct[]> {
+  return request<SupplementProduct[]>(`/supplements/search?q=${encodeURIComponent(query)}`);
+}

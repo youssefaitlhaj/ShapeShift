@@ -4,6 +4,7 @@ const LINKS: ReadonlyArray<{ to: string; label: string; end?: boolean }> = [
   { to: "/nutrition", label: "Targets", end: true },
   { to: "/nutrition/log", label: "Food log" },
   { to: "/nutrition/drinks", label: "Drinks" },
+  { to: "/nutrition/supplements", label: "Supplements" },
   { to: "/nutrition/my-meals", label: "My meals" },
   { to: "/nutrition/diets", label: "Diets" },
 ];

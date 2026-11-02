@@ -186,6 +186,41 @@ export const SOURCE_GROUPS: readonly SourceGroup[] = [
       },
     ],
   },
+  {
+    title: "Supplements",
+    sources: [
+      {
+        cite: "Ribeiro F, Longobardi I, Perim P, et al. (2021). Timing of creatine supplementation around exercise: a real concern? Nutrients 13(8):2844.",
+        usedFor: "Creatine: no firm evidence for a best time; some favours after exercise over before",
+        url: "https://doi.org/10.3390/nu13082844",
+      },
+      {
+        cite: "MedlinePlus, U.S. National Library of Medicine. Vitamin D.",
+        usedFor: "Vitamin D: absorbed better with a meal or snack containing some fat",
+        url: "https://medlineplus.gov/vitamind.html",
+      },
+      {
+        cite: "NIH Office of Dietary Supplements. The Scoop, February 2024.",
+        usedFor: "Omega-3: fish oil is better absorbed with a meal",
+        url: "https://ods.od.nih.gov/pubs/Scoop_February_2024.pdf",
+      },
+      {
+        cite: "NIH Office of Dietary Supplements. Frequently Asked Questions.",
+        usedFor: "Calcium: calcium carbonate is absorbed best with food",
+        url: "https://ods.od.nih.gov/HealthInformation/ODS_Frequently_Asked_Questions.aspx",
+      },
+      {
+        cite: "MedlinePlus Medical Encyclopedia, U.S. National Library of Medicine. Taking iron supplements.",
+        usedFor: "Iron: best absorbed on an empty stomach, with a little food if it upsets yours",
+        url: "https://medlineplus.gov/ency/article/007478.htm",
+      },
+      {
+        cite: "MedlinePlus Drug Information, U.S. National Library of Medicine. Magnesium gluconate.",
+        usedFor: "Magnesium: taken with meals to prevent side effects",
+        url: "https://medlineplus.gov/druginfo/meds/a601072.html",
+      },
+    ],
+  },
 ];
 
 /** Choices the app makes itself, with no single source to point to. */
@@ -196,5 +231,7 @@ export const OWN_CHOICES: readonly string[] = [
   "The sample diet days are composed for ShapeShift from food-table values; they are not copied from a published meal plan.",
   "Training programs in the Plans library each link to their own source.",
   "Drinks are counted against four fifths of EFSA's water intake, assuming about a fifth comes from food.",
+  "Supplement suggestions set the clock time themselves: 07:30 before a meal, 13:00 with one, 09:00 when the meal doesn't matter. The sources speak to food, not to the hour — change it to suit your day.",
+  "A multivitamin is suggested with a meal because most contain vitamin D, which absorbs better with some fat. No source found gives a rule for multivitamins as a whole.",
   "Preset drinks use typical values for a plain version — a protein shake is one 30 g scoop of whey in 300 ml of water. Save your own from the label for exact figures.",
 ];

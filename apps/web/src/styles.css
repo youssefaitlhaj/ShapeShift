@@ -3575,3 +3575,235 @@ body {
 .drink-shares .hbar-row {
   grid-template-columns: minmax(80px, 140px) 1fr auto;
 }
+
+/*
+ * Supplements. The strip is the app asking you something, so it wears the brand;
+ * the record is data, so it takes a series colour and never the brand.
+ */
+.dose-strip {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--brand);
+  border-radius: var(--r);
+  background: var(--brand-soft);
+}
+
+.dose-strip-link {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.dose-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dose-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 6px 14px 6px 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dose-chip:hover {
+  border-color: var(--ink-3);
+}
+
+.dose-chip[data-state="later"] {
+  border-color: var(--rule);
+  background: transparent;
+  color: var(--ink-2);
+}
+
+.dose-chip-text {
+  display: grid;
+  min-width: 0;
+}
+
+.dose-chip-name {
+  font-size: 14px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.dose-chip-when {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.dose-tick {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--ink-3);
+  border-radius: 50%;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.dose-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dose-list li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.dose-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 2px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dose-row[data-state="taken"] .dose-tick {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+
+.dose-row[data-state="later"] .food-row-name {
+  color: var(--ink-2);
+}
+
+.dose-row-time {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.day-grid-name {
+  font-size: 14px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.day-grid-count {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.day-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  max-width: 420px;
+}
+
+.day-cell {
+  display: grid;
+  place-items: center;
+  height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* Fixed ink: the fill is a data colour in both themes, so the digit stays readable on it. */
+.day-cell[data-state="taken"] {
+  background: var(--series-lean);
+  color: #161512;
+}
+
+.day-cell[data-state="partial"] {
+  border-color: var(--series-lean);
+  background: linear-gradient(135deg, var(--series-lean) 50%, transparent 50%);
+  color: var(--ink);
+}
+
+.day-cell[data-state="missed"] {
+  border-color: var(--rule-strong);
+  color: var(--ink-2);
+}
+
+.day-cell[data-state="pending"] {
+  border: 1px dashed var(--ink-3);
+  color: var(--ink);
+}
+
+.day-cell[data-state="off"] {
+  background: var(--card-sunk);
+}
+
+.day-cell[aria-current="date"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.day-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.day-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.day-legend .day-cell {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  cursor: default;
+}
+
+.dose-suggestion {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin: 0;
+}
+
+.plan-entry {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.plan-day {
+  min-width: 36px;
+  justify-content: center;
+}
