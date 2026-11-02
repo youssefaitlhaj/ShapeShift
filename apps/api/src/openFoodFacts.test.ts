@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { drinkSchema, favoriteFoodSchema } from "./schemas.ts";
-import { isBarcode, toProduct } from "./openFoodFacts.ts";
+import { drinkSchema, favoriteFoodSchema, supplementLogSchema, supplementSchema } from "./schemas.ts";
+import { isBarcode, toProduct, toSupplement } from "./openFoodFacts.ts";
 
 /** Trimmed from the live record for Ritter Sport, 4000417025005. */
 const RITTER = {
@@ -136,5 +136,53 @@ describe("isBarcode", () => {
     expect(isBarcode("4000417025005")).toBe(true);
     expect(isBarcode("1234567")).toBe(false);
     expect(isBarcode("40004170250x5")).toBe(false);
+  });
+});
+
+describe("toSupplement", () => {
+  it("keeps a capsule product whose label states no energy", () => {
+    expect(
+      toSupplement({ code: "0047469058890", product_name: "Vitamin D3", brands: "Natrol", serving_size: "1 capsule", nutriments: {} }),
+    ).toEqual({ code: "0047469058890", name: "Vitamin D3", brand: "Natrol", dose: "1 capsule" });
+  });
+
+  it("refuses a record with no name to show", () => {
+    expect(toSupplement({ code: "0047469058890", nutriments: {} })).toBeNull();
+  });
+
+  it("makes a supplement the server accepts from an over-long label", () => {
+    const found = toSupplement({ code: "5055534301999", product_name: "C".repeat(200), serving_size: "S".repeat(100) })!;
+    const result = supplementSchema.safeParse({
+      id: crypto.randomUUID(),
+      startedOn: "2026-10-31",
+      plan: [],
+      ...found,
+    });
+    expect(result.success).toBe(true);
+  });
+});
+
+describe("supplement schemas", () => {
+  const entry = { id: crypto.randomUUID(), time: "13:00", meal: "with", days: [0, 1, 2, 3, 4, 5, 6] };
+  const supplement = { id: crypto.randomUUID(), name: "Creatine", startedOn: "2026-10-31", plan: [entry] };
+
+  it.each([
+    ["an hour past the day", { time: "24:00" }],
+    ["a time with no leading zero", { time: "8:00" }],
+    ["an unknown meal timing", { meal: "during" }],
+    ["a weekday past Saturday", { days: [7] }],
+    ["a plan entry on no days", { days: [] }],
+  ])("refuses %s", (_label, change) => {
+    expect(supplementSchema.safeParse({ ...supplement, plan: [{ ...entry, ...change }] }).success).toBe(false);
+  });
+
+  it("accepts a log without a plan entry, for a dose outside the plan", () => {
+    const log = { id: crypto.randomUUID(), takenOn: "2026-10-31", name: "Creatine", takenAt: "08:12" };
+    expect(supplementLogSchema.safeParse(log).success).toBe(true);
+  });
+
+  it("refuses a log on a date that isn't one", () => {
+    const log = { id: crypto.randomUUID(), takenOn: "yesterday", name: "Creatine" };
+    expect(supplementLogSchema.safeParse(log).success).toBe(false);
   });
 });

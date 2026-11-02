@@ -144,6 +144,35 @@ export function toProduct(raw: unknown): Product | null {
   return product;
 }
 
+/** A supplement as a label names it. All the app needs: it isn't counted as food. */
+export interface SupplementProduct {
+  code: string;
+  name: string;
+  brand?: string;
+  /** The label's serving: "1 capsule". */
+  dose?: string;
+}
+
+/**
+ * One OFF record as a supplement, or null when it has no name to show.
+ *
+ * Unlike `toProduct` this asks for no energy: capsules and tablets rarely state
+ * any, and nothing here is added to a day's calories.
+ */
+export function toSupplement(raw: unknown): SupplementProduct | null {
+  if (raw === null || typeof raw !== "object") return null;
+  const p = raw as Record<string, unknown>;
+  const code = text(p["code"]);
+  const name = text(p["product_name_de"]) ?? text(p["product_name"]) ?? text(p["product_name_en"]);
+  if (code === undefined || name === undefined) return null;
+  const product: SupplementProduct = { code, name: name.slice(0, 80).trim() };
+  const brand = text(p["brands"]);
+  if (brand !== undefined) product.brand = brand.slice(0, 120).trim();
+  const dose = text(p["serving_size"]);
+  if (dose !== undefined) product.dose = dose.slice(0, 40).trim();
+  return product;
+}
+
 /** EAN-8, UPC-A, EAN-13 and GTIN-14 are all digits, 8 to 14 of them. */
 export function isBarcode(value: string): boolean {
   return /^\d{8,14}$/.test(value);
@@ -207,5 +236,30 @@ export async function searchProducts(query: string): Promise<Product[]> {
     });
     const body = (await getJson(`${SEARCH_URL}?${params}`)) as { hits?: unknown[] } | null;
     return (body?.hits ?? []).map(toProduct).filter((p): p is Product => p !== null);
+  });
+}
+
+export async function supplementByBarcode(barcode: string): Promise<SupplementProduct | null> {
+  return cached(`sp:${barcode}`, async () => {
+    const body = (await getJson(`${PRODUCT_URL}/${barcode}.json?fields=${FIELDS}`)) as
+      | { status?: number; product?: unknown }
+      | null;
+    if (body === null || body.status !== 1) return null;
+    return toSupplement({ code: barcode, ...(body.product as object) });
+  });
+}
+
+/** As `searchProducts`, sold in Germany, without asking for a stated energy. */
+export async function searchSupplements(query: string): Promise<SupplementProduct[]> {
+  const q = query.trim().slice(0, 100);
+  return cached(`ss:${q.toLowerCase()}`, async () => {
+    const params = new URLSearchParams({
+      q: `${q} countries_tags:"en:germany"`,
+      page_size: "25",
+      langs: "de,en",
+      fields: FIELDS,
+    });
+    const body = (await getJson(`${SEARCH_URL}?${params}`)) as { hits?: unknown[] } | null;
+    return (body?.hits ?? []).map(toSupplement).filter((p): p is SupplementProduct => p !== null);
   });
 }

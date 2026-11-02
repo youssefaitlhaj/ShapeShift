@@ -288,6 +288,53 @@ export interface DrinkLog {
   caffeineMgPer100ml?: number;
 }
 
+/** How a dose sits with food. "any" is for one where the meal doesn't matter. */
+export type MealTiming = "before" | "with" | "after" | "any";
+
+/** One line of a supplement's plan: a dose at a time, on some days of the week. */
+export interface PlanEntry {
+  id: string;
+  /** Local clock time, "HH:MM". */
+  time: string;
+  meal: MealTiming;
+  /** Weekdays it runs on, 0 for Sunday, as Date.getDay counts them. */
+  days: number[];
+}
+
+/**
+ * A supplement you take. An empty plan means it's saved but not scheduled yet,
+ * and nothing asks you to take it.
+ */
+export interface Supplement {
+  id: string;
+  name: string;
+  brand?: string;
+  /** The barcode, for a supplement found in Open Food Facts: scanning it again finds this one. */
+  code?: string;
+  /** As the label says it: "1 capsule", "5 g". */
+  dose?: string;
+  /** ISO date it was added. Days before it aren't counted as missed. */
+  startedOn: string;
+  plan: PlanEntry[];
+}
+
+/**
+ * A supplement taken, on a day. The name is copied in, as a drink log's is: the
+ * history has to keep saying what you took after the supplement is deleted.
+ */
+export interface SupplementLog {
+  id: string;
+  /** ISO date, e.g. "2026-10-31". */
+  takenOn: string;
+  /** The supplement it came from. A loose reference; may be gone. */
+  supplementId?: string;
+  /** The plan entry this dose answers. A loose reference too: plans change. */
+  entryId?: string;
+  name: string;
+  /** Local time, "HH:MM". Absent for a day ticked afterwards. */
+  takenAt?: string;
+}
+
 /**
  * The persistence boundary.
  *
@@ -338,4 +385,13 @@ export interface Store {
   listDrinkLogs(): Promise<DrinkLog[]>;
   saveDrinkLog(log: DrinkLog): Promise<void>;
   deleteDrinkLog(id: string): Promise<void>;
+
+  listSupplements(): Promise<Supplement[]>;
+  saveSupplement(supplement: Supplement): Promise<void>;
+  deleteSupplement(id: string): Promise<void>;
+
+  /** Oldest first, like meals. */
+  listSupplementLogs(): Promise<SupplementLog[]>;
+  saveSupplementLog(log: SupplementLog): Promise<void>;
+  deleteSupplementLog(id: string): Promise<void>;
 }

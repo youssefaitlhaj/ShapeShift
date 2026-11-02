@@ -17,6 +17,8 @@ import {
   credentialsSchema,
   drinkLogSchema,
   drinkSchema,
+  supplementLogSchema,
+  supplementSchema,
   loginSchema,
   entrySchema,
   favoriteFoodSchema,
@@ -31,7 +33,7 @@ import {
   registerSchema,
   savedMealSchema,
 } from "./schemas.ts";
-import { UpstreamError, isBarcode, productByBarcode, searchProducts } from "./openFoodFacts.ts";
+import { UpstreamError, isBarcode, productByBarcode, searchProducts, searchSupplements, supplementByBarcode } from "./openFoodFacts.ts";
 
 const IS_PROD = process.env["NODE_ENV"] === "production";
 
@@ -799,6 +801,99 @@ app.delete("/drink-logs/:id", async (request, reply) => {
   return { ok: true };
 });
 
+// ---- Supplements -----------------------------------------------------------
+
+const supplementFields = {
+  id: true,
+  name: true,
+  brand: true,
+  code: true,
+  dose: true,
+  startedOn: true,
+  plan: true,
+} as const;
+
+const supplementLogFields = {
+  id: true,
+  takenOn: true,
+  supplementId: true,
+  entryId: true,
+  name: true,
+  takenAt: true,
+} as const;
+
+app.get("/supplements", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  return prisma.supplement.findMany({
+    where: { userId, deletedAt: null },
+    orderBy: { name: "asc" },
+    select: supplementFields,
+  });
+});
+
+app.put("/supplements/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const supplement = supplementSchema.parse(request.body);
+  const existing = await prisma.supplement.findUnique({ where: { id: supplement.id } });
+  if (existing !== null && existing.userId !== userId) {
+    return reply.code(404).send({ error: "No such supplement." });
+  }
+  const data = withNulls(supplementSchema, supplement);
+  if (existing === null) await prisma.supplement.create({ data: { ...data, userId } });
+  else await prisma.supplement.update({ where: { id: supplement.id }, data: { ...data, deletedAt: null } });
+  return supplement;
+});
+
+app.delete("/supplements/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { id } = request.params as { id: string };
+  const { count } = await prisma.supplement.updateMany({
+    where: { id, userId, deletedAt: null },
+    data: { deletedAt: new Date() },
+  });
+  if (count === 0) return reply.code(404).send({ error: "No such supplement." });
+  return { ok: true };
+});
+
+app.get("/supplement-logs", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  return prisma.supplementLog.findMany({
+    where: { userId, deletedAt: null },
+    orderBy: [{ takenOn: "asc" }, { updatedAt: "asc" }],
+    select: supplementLogFields,
+  });
+});
+
+app.put("/supplement-logs/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const log = supplementLogSchema.parse(request.body);
+  const existing = await prisma.supplementLog.findUnique({ where: { id: log.id } });
+  if (existing !== null && existing.userId !== userId) {
+    return reply.code(404).send({ error: "No such supplement." });
+  }
+  const data = withNulls(supplementLogSchema, log);
+  if (existing === null) await prisma.supplementLog.create({ data: { ...data, userId } });
+  else await prisma.supplementLog.update({ where: { id: log.id }, data: { ...data, deletedAt: null } });
+  return log;
+});
+
+app.delete("/supplement-logs/:id", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { id } = request.params as { id: string };
+  const { count } = await prisma.supplementLog.updateMany({
+    where: { id, userId, deletedAt: null },
+    data: { deletedAt: new Date() },
+  });
+  if (count === 0) return reply.code(404).send({ error: "No such supplement." });
+  return { ok: true };
+});
+
 /*
  * Meal photos.
  *
@@ -868,6 +963,32 @@ app.get("/foods/product/:barcode", { config: foodLimit }, async (request, reply)
   }
 });
 
+app.get("/supplements/product/:barcode", { config: foodLimit }, async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { barcode } = request.params as { barcode: string };
+  if (!isBarcode(barcode)) return reply.code(400).send({ error: "That isn't a barcode." });
+  try {
+    const product = await supplementByBarcode(barcode);
+    if (product === null) return reply.code(404).send({ error: "That product isn't in Open Food Facts yet." });
+    return product;
+  } catch (error) {
+    return upstreamFailed(error, reply);
+  }
+});
+
+app.get("/supplements/search", { config: foodLimit }, async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { q } = request.query as { q?: string };
+  if (q === undefined || q.trim().length < 2) return [];
+  try {
+    return await searchSupplements(q);
+  } catch (error) {
+    return upstreamFailed(error, reply);
+  }
+});
+
 app.get("/foods/search", { config: foodLimit }, async (request, reply) => {
   const userId = await requireUser(request, reply);
   if (userId === null) return;
@@ -897,9 +1018,11 @@ const syncSavedMealFields = { ...savedMealFields, updatedAt: true, deletedAt: tr
 const syncFavoriteFoodFields = { ...favoriteFoodFields, updatedAt: true, deletedAt: true } as const;
 const syncDrinkFields = { ...drinkFields, updatedAt: true, deletedAt: true } as const;
 const syncDrinkLogFields = { ...drinkLogFields, updatedAt: true, deletedAt: true } as const;
+const syncSupplementFields = { ...supplementFields, updatedAt: true, deletedAt: true } as const;
+const syncSupplementLogFields = { ...supplementLogFields, updatedAt: true, deletedAt: true } as const;
 
 async function snapshot(userId: string) {
-  const [profile, phases, entries, plans, workouts, meals, savedMeals, favoriteFoods, drinks, drinkLogs] = await Promise.all([
+  const [profile, phases, entries, plans, workouts, meals, savedMeals, favoriteFoods, drinks, drinkLogs, supplements, supplementLogs] = await Promise.all([
     prisma.profile.findUnique({
       where: { userId },
       select: { sex: true, birthDate: true, heightCm: true, unitSystem: true, avatar: true, femaleStage: true, updatedAt: true },
@@ -925,6 +1048,12 @@ async function snapshot(userId: string) {
       orderBy: [{ drunkOn: "asc" }, { updatedAt: "asc" }],
       select: syncDrinkLogFields,
     }),
+    prisma.supplement.findMany({ where: { userId }, orderBy: { name: "asc" }, select: syncSupplementFields }),
+    prisma.supplementLog.findMany({
+      where: { userId },
+      orderBy: [{ takenOn: "asc" }, { updatedAt: "asc" }],
+      select: syncSupplementLogFields,
+    }),
   ]);
   return {
     profile,
@@ -937,6 +1066,8 @@ async function snapshot(userId: string) {
     favoriteFoods,
     drinks,
     drinkLogs,
+    supplements,
+    supplementLogs,
     serverTime: new Date().toISOString(),
   };
 }
@@ -1049,6 +1180,24 @@ app.post("/sync", async (request, reply) => {
       const data = { ...withNulls(drinkLogSchema, fields), deletedAt: deleted === true ? new Date() : null };
       if (existing === null) await tx.drinkLog.create({ data: { ...data, userId } });
       else await tx.drinkLog.update({ where: { id: fields.id }, data });
+    }
+
+    for (const supplement of push.supplements) {
+      const { deleted, ...fields } = supplement;
+      const existing = await tx.supplement.findUnique({ where: { id: fields.id }, select: { userId: true } });
+      if (existing !== null && existing.userId !== userId) continue;
+      const data = { ...withNulls(supplementSchema, fields), deletedAt: deleted === true ? new Date() : null };
+      if (existing === null) await tx.supplement.create({ data: { ...data, userId } });
+      else await tx.supplement.update({ where: { id: fields.id }, data });
+    }
+
+    for (const log of push.supplementLogs) {
+      const { deleted, ...fields } = log;
+      const existing = await tx.supplementLog.findUnique({ where: { id: fields.id }, select: { userId: true } });
+      if (existing !== null && existing.userId !== userId) continue;
+      const data = { ...withNulls(supplementLogSchema, fields), deletedAt: deleted === true ? new Date() : null };
+      if (existing === null) await tx.supplementLog.create({ data: { ...data, userId } });
+      else await tx.supplementLog.update({ where: { id: fields.id }, data });
     }
   });
 

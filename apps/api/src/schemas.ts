@@ -316,6 +316,41 @@ export const drinkLogSchema = z.object({
   caffeineMgPer100ml: caffeine,
 });
 
+/*
+ * Supplements. A plan entry says when: a local clock time, how it sits with a
+ * meal, and which weekdays (0 is Sunday, as Date.getDay counts them).
+ */
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 08:30.");
+const supplementName = z.string().trim().min(1).max(80);
+
+const planEntrySchema = z.object({
+  id: z.string().uuid(),
+  time: clockTime,
+  meal: z.enum(["before", "with", "after", "any"]),
+  days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+});
+
+export const supplementSchema = z.object({
+  id: z.string().uuid(),
+  name: supplementName,
+  brand,
+  /** The barcode, for a supplement found in Open Food Facts: scanning it again finds this one. */
+  code: foodCode.optional(),
+  dose: z.string().trim().min(1).max(40).optional(),
+  startedOn: isoDate,
+  plan: z.array(planEntrySchema).max(12),
+});
+
+export const supplementLogSchema = z.object({
+  id: z.string().uuid(),
+  takenOn: isoDate,
+  /** Loose references, so a deleted supplement or a changed plan keeps its history. */
+  supplementId: z.string().uuid().optional(),
+  entryId: z.string().uuid().optional(),
+  name: supplementName,
+  takenAt: clockTime.optional(),
+});
+
 /**
  * A meal photo: a downscaled WebP or JPEG, inlined as a data URL like the
  * avatar. Capped so one table can't become the place a database fills up.
@@ -356,4 +391,7 @@ export const syncPushSchema = z.object({
   // Defaulted for clients built before drinks.
   drinks: z.array(drinkSchema.extend({ deleted: z.boolean().optional() })).max(500).default([]),
   drinkLogs: z.array(drinkLogSchema.extend({ deleted: z.boolean().optional() })).max(50_000).default([]),
+  // And before supplements.
+  supplements: z.array(supplementSchema.extend({ deleted: z.boolean().optional() })).max(500).default([]),
+  supplementLogs: z.array(supplementLogSchema.extend({ deleted: z.boolean().optional() })).max(50_000).default([]),
 });

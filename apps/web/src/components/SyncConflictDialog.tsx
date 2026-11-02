@@ -47,6 +47,10 @@ const COMPARED = [
   ["servingMl", "Serving ml"],
   ["per100ml", "Per 100 ml"],
   ["caffeineMgPer100ml", "Caffeine / 100 ml"],
+  ["dose", "Dose"],
+  ["plan", "Plan"],
+  ["takenOn", "Date"],
+  ["takenAt", "Time"],
 ] as const;
 
 const KIND_LABEL: Record<AnyConflict["kind"], string> = {
@@ -59,6 +63,8 @@ const KIND_LABEL: Record<AnyConflict["kind"], string> = {
   favoriteFood: "Favourite food",
   drink: "Saved drink",
   drinkLog: "Drink",
+  supplement: "Supplement",
+  supplementLog: "Supplement taken",
 };
 
 /**
@@ -70,6 +76,9 @@ function summarise(key: string, value: unknown): unknown {
     return value.map((i: { name?: unknown; grams?: unknown }) =>
       typeof i.grams === "number" ? `${String(i.name)} ${i.grams} g` : String(i.name),
     );
+  }
+  if (key === "plan" && Array.isArray(value)) {
+    return (value as { time?: unknown }[]).map((e) => String(e.time));
   }
   if ((key === "per100g" || key === "per100ml") && value !== null && typeof value === "object") {
     const n = value as { kcal?: unknown; proteinG?: unknown };

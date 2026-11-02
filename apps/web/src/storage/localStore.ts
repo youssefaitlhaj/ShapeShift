@@ -1,6 +1,8 @@
 import type {
   Drink,
   DrinkLog,
+  Supplement,
+  SupplementLog,
   Entry,
   FavoriteFood,
   Meal,
@@ -25,6 +27,8 @@ const SAVED_MEALS_KEY = "shapeshift.savedMeals.v1";
 const FAVORITE_FOODS_KEY = "shapeshift.favoriteFoods.v1";
 const DRINKS_KEY = "shapeshift.drinks.v1";
 const DRINK_LOGS_KEY = "shapeshift.drinkLogs.v1";
+const SUPPLEMENTS_KEY = "shapeshift.supplements.v1";
+const SUPPLEMENT_LOGS_KEY = "shapeshift.supplementLogs.v1";
 
 function upsertById<T extends { id: string }>(list: T[], record: T): T[] {
   const index = list.findIndex((r) => r.id === record.id);
@@ -229,5 +233,29 @@ export const localStore: Store = {
 
   async deleteDrinkLog(id) {
     write(DRINK_LOGS_KEY, read<DrinkLog[]>(DRINK_LOGS_KEY, []).filter((d) => d.id !== id));
+  },
+
+  async listSupplements() {
+    return read<Supplement[]>(SUPPLEMENTS_KEY, []);
+  },
+
+  async saveSupplement(supplement) {
+    write(SUPPLEMENTS_KEY, upsertById(read<Supplement[]>(SUPPLEMENTS_KEY, []), supplement));
+  },
+
+  async deleteSupplement(id) {
+    write(SUPPLEMENTS_KEY, read<Supplement[]>(SUPPLEMENTS_KEY, []).filter((d) => d.id !== id));
+  },
+
+  async listSupplementLogs() {
+    return [...read<SupplementLog[]>(SUPPLEMENT_LOGS_KEY, [])].sort((a, b) => a.takenOn.localeCompare(b.takenOn));
+  },
+
+  async saveSupplementLog(log) {
+    write(SUPPLEMENT_LOGS_KEY, upsertById(read<SupplementLog[]>(SUPPLEMENT_LOGS_KEY, []), log));
+  },
+
+  async deleteSupplementLog(id) {
+    write(SUPPLEMENT_LOGS_KEY, read<SupplementLog[]>(SUPPLEMENT_LOGS_KEY, []).filter((d) => d.id !== id));
   },
 };

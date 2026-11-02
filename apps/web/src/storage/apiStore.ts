@@ -2,6 +2,8 @@ import { request } from "../api.js";
 import type {
   Drink,
   DrinkLog,
+  Supplement,
+  SupplementLog,
   Entry,
   FavoriteFood,
   Meal,
@@ -157,5 +159,29 @@ export const apiStore: Store = {
 
   async deleteDrinkLog(id) {
     await request(`/drink-logs/${id}`, { method: "DELETE" });
+  },
+
+  async listSupplements() {
+    return (await request<Supplement[]>("/supplements")).map(stripNulls);
+  },
+
+  async saveSupplement(supplement) {
+    await request(`/supplements/${supplement.id}`, { method: "PUT", body: JSON.stringify(supplement) });
+  },
+
+  async deleteSupplement(id) {
+    await request(`/supplements/${id}`, { method: "DELETE" });
+  },
+
+  async listSupplementLogs() {
+    return (await request<SupplementLog[]>("/supplement-logs")).map(stripNulls);
+  },
+
+  async saveSupplementLog(log) {
+    await request(`/supplement-logs/${log.id}`, { method: "PUT", body: JSON.stringify(log) });
+  },
+
+  async deleteSupplementLog(id) {
+    await request(`/supplement-logs/${id}`, { method: "DELETE" });
   },
 };

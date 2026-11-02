@@ -2,6 +2,8 @@ import type { Meta, Tracked, Watermarks } from "../lib/merge.js";
 import type {
   Drink,
   DrinkLog,
+  Supplement,
+  SupplementLog,
   Entry,
   FavoriteFood,
   Meal,
@@ -37,6 +39,8 @@ export interface LocalSnapshot {
   favoriteFoods: Tracked<FavoriteFood>[];
   drinks: Tracked<Drink>[];
   drinkLogs: Tracked<DrinkLog>[];
+  supplements: Tracked<Supplement>[];
+  supplementLogs: Tracked<SupplementLog>[];
 }
 
 /** Before any sync has happened, everything local counts as new. */
@@ -55,6 +59,8 @@ function keys(userId: string) {
     favoriteFoods: `${base}.favoriteFoods`,
     drinks: `${base}.drinks`,
     drinkLogs: `${base}.drinkLogs`,
+    supplements: `${base}.supplements`,
+    supplementLogs: `${base}.supplementLogs`,
     marks: `${base}.marks`,
     draft: `${base}.workoutDraft`,
   };
@@ -122,6 +128,8 @@ export interface LocalRepo {
   saveFavoriteFood(food: Tracked<FavoriteFood>): void;
   saveDrink(drink: Tracked<Drink>): void;
   saveDrinkLog(log: Tracked<DrinkLog>): void;
+  saveSupplement(supplement: Tracked<Supplement>): void;
+  saveSupplementLog(log: Tracked<SupplementLog>): void;
   /** Overwrites everything -- used to apply a merge result in one step. */
   replace(snapshot: LocalSnapshot): void;
   marks(): Watermarks;
@@ -148,9 +156,11 @@ export function createLocalRepo(userId: string): LocalRepo {
         meals: read<Tracked<Meal>[]>(k.meals, []),
         savedMeals: read<Tracked<SavedMeal>[]>(k.savedMeals, []),
         favoriteFoods: read<Tracked<FavoriteFood>[]>(k.favoriteFoods, []),
-        // And for drinks.
+        // And for drinks and supplements.
         drinks: read<Tracked<Drink>[]>(k.drinks, []),
         drinkLogs: read<Tracked<DrinkLog>[]>(k.drinkLogs, []),
+        supplements: read<Tracked<Supplement>[]>(k.supplements, []),
+        supplementLogs: read<Tracked<SupplementLog>[]>(k.supplementLogs, []),
       };
     },
 
@@ -194,6 +204,14 @@ export function createLocalRepo(userId: string): LocalRepo {
       write(k.drinkLogs, upsert(read<Tracked<DrinkLog>[]>(k.drinkLogs, []), log));
     },
 
+    saveSupplement(supplement) {
+      write(k.supplements, upsert(read<Tracked<Supplement>[]>(k.supplements, []), supplement));
+    },
+
+    saveSupplementLog(log) {
+      write(k.supplementLogs, upsert(read<Tracked<SupplementLog>[]>(k.supplementLogs, []), log));
+    },
+
     replace(snapshot) {
       write(k.profile, snapshot.profile);
       write(k.phases, snapshot.phases);
@@ -205,6 +223,8 @@ export function createLocalRepo(userId: string): LocalRepo {
       write(k.favoriteFoods, snapshot.favoriteFoods);
       write(k.drinks, snapshot.drinks);
       write(k.drinkLogs, snapshot.drinkLogs);
+      write(k.supplements, snapshot.supplements);
+      write(k.supplementLogs, snapshot.supplementLogs);
     },
 
     marks() {
@@ -228,6 +248,8 @@ export function createLocalRepo(userId: string): LocalRepo {
         ...snapshot.favoriteFoods,
         ...snapshot.drinks,
         ...snapshot.drinkLogs,
+        ...snapshot.supplements,
+        ...snapshot.supplementLogs,
       ].filter(
         (r) => r.updatedAt > local,
       ).length;

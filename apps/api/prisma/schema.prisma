@@ -41,6 +41,8 @@ model User {
   mealPhotos    MealPhoto[]
   drinks        Drink[]
   drinkLogs     DrinkLog[]
+  supplements   Supplement[]
+  supplementLogs SupplementLog[]
 }
 
 /// A logged-in session.
@@ -307,6 +309,53 @@ model DrinkLog {
   /// Composition copied in, as a meal copies its foods.
   per100ml           Json
   caffeineMgPer100ml Float?
+
+  updatedAt DateTime  @default(now()) @updatedAt
+  deletedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A supplement you take: its name, and when the plan says to take it.
+model Supplement {
+  id        String  @id @default(uuid())
+  userId    String
+  name      String
+  brand     String?
+  /// The barcode, for a supplement found in Open Food Facts.
+  code      String?
+  /// As the label says it: "1 capsule", "5 g".
+  dose      String?
+  /// ISO calendar date. Days before it aren't counted as missed.
+  startedOn String
+  /// The plan: when, how it sits with a meal, and on which days. Always read
+  /// whole, as a workout's exercises are.
+  plan      Json
+
+  updatedAt DateTime  @default(now()) @updatedAt
+  deletedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A supplement taken, on a day.
+model SupplementLog {
+  id           String  @id @default(uuid())
+  userId       String
+  /// ISO calendar date, as text -- see Entry.recordedAt.
+  takenOn      String
+  /// The supplement it came from. Deliberately not a foreign key, like
+  /// DrinkLog.drinkId: deleting a supplement must not take its history along.
+  supplementId String?
+  /// The plan entry this dose answers, when it answers one.
+  entryId      String?
+  name         String
+  /// Local time, "HH:MM". Absent for a day ticked afterwards.
+  takenAt      String?
 
   updatedAt DateTime  @default(now()) @updatedAt
   deletedAt DateTime?

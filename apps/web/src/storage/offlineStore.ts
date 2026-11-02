@@ -1,7 +1,7 @@
 import { entriesInPhase } from "../lib/phases.js";
 import type { Tracked } from "../lib/merge.js";
 import { type LocalRepo, stamp } from "./localRepo.js";
-import type { DrinkLog, Entry, Meal, Store, Workout } from "./types.js";
+import type { DrinkLog, Entry, Meal, Store, SupplementLog, Workout } from "./types.js";
 
 /**
  * The store the app actually runs on once you are signed in.
@@ -37,6 +37,11 @@ function sortMeals(meals: Meal[]): Meal[] {
 /** Oldest first, like meals. */
 function sortDrinkLogs(logs: DrinkLog[]): DrinkLog[] {
   return [...logs].sort((a, b) => a.drunkOn.localeCompare(b.drunkOn));
+}
+
+/** Oldest first, like meals. */
+function sortSupplementLogs(logs: SupplementLog[]): SupplementLog[] {
+  return [...logs].sort((a, b) => a.takenOn.localeCompare(b.takenOn));
 }
 
 /** Strips sync bookkeeping before anything above the storage layer sees it. */
@@ -220,6 +225,39 @@ export function createOfflineStore(repo: LocalRepo, onChange?: () => void): Stor
       const target = repo.read().drinkLogs.find((d) => d.id === id);
       if (target === undefined) return;
       repo.saveDrinkLog(stamp(plain(target), true));
+      changed();
+    },
+
+    async listSupplements() {
+      return live(repo.read().supplements).map(plain);
+    },
+
+    async saveSupplement(supplement) {
+      repo.saveSupplement(stamp(supplement));
+      changed();
+    },
+
+    async deleteSupplement(id) {
+      const target = repo.read().supplements.find((d) => d.id === id);
+      if (target === undefined) return;
+      // Logs carry their own copy of the name, so the history stays.
+      repo.saveSupplement(stamp(plain(target), true));
+      changed();
+    },
+
+    async listSupplementLogs() {
+      return sortSupplementLogs(live(repo.read().supplementLogs).map(plain));
+    },
+
+    async saveSupplementLog(log) {
+      repo.saveSupplementLog(stamp(log));
+      changed();
+    },
+
+    async deleteSupplementLog(id) {
+      const target = repo.read().supplementLogs.find((d) => d.id === id);
+      if (target === undefined) return;
+      repo.saveSupplementLog(stamp(plain(target), true));
       changed();
     },
   };

@@ -11,6 +11,8 @@ import { localStore } from "./storage/localStore.js";
 import type {
   Drink,
   DrinkLog,
+  Supplement,
+  SupplementLog,
   Entry,
   FavoriteFood,
   Meal,
@@ -77,6 +79,14 @@ interface DataContextValue {
   drinkLogs: DrinkLog[];
   saveDrinkLog(log: DrinkLog): Promise<void>;
   deleteDrinkLog(id: string): Promise<void>;
+  /** Saved supplements, alphabetical. */
+  supplements: Supplement[];
+  saveSupplement(supplement: Supplement): Promise<void>;
+  deleteSupplement(id: string): Promise<void>;
+  /** Every dose taken, oldest day first. */
+  supplementLogs: SupplementLog[];
+  saveSupplementLog(log: SupplementLog): Promise<void>;
+  deleteSupplementLog(id: string): Promise<void>;
 }
 
 function sortPlans(plans: TrainingPlan[]): TrainingPlan[] {
@@ -108,11 +118,13 @@ export function DataProvider({
   const [favoriteFoods, setFavoriteFoods] = useState<FavoriteFood[]>([]);
   const [drinks, setDrinks] = useState<Drink[]>([]);
   const [drinkLogs, setDrinkLogs] = useState<DrinkLog[]>([]);
+  const [supplements, setSupplements] = useState<Supplement[]>([]);
+  const [supplementLogs, setSupplementLogs] = useState<SupplementLog[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const [p, ph, e, pl, w, m, sm, ff, dr, dl] = await Promise.all([
+      const [p, ph, e, pl, w, m, sm, ff, dr, dl, su, sl] = await Promise.all([
         store.getProfile(),
         store.listPhases(),
         store.listEntries(),
@@ -123,6 +135,8 @@ export function DataProvider({
         store.listFavoriteFoods(),
         store.listDrinks(),
         store.listDrinkLogs(),
+        store.listSupplements(),
+        store.listSupplementLogs(),
       ]);
       if (cancelled) return;
       setProfile(p);
@@ -135,6 +149,8 @@ export function DataProvider({
       setFavoriteFoods(byName(ff));
       setDrinks(byName(dr));
       setDrinkLogs(dl);
+      setSupplements(byName(su));
+      setSupplementLogs(sl);
       setLoading(false);
     })();
     return () => {
@@ -328,6 +344,38 @@ export function DataProvider({
     [store],
   );
 
+  const saveSupplement = useCallback(
+    async (supplement: Supplement) => {
+      await store.saveSupplement(supplement);
+      setSupplements(byName(await store.listSupplements()));
+    },
+    [store],
+  );
+
+  const deleteSupplement = useCallback(
+    async (id: string) => {
+      await store.deleteSupplement(id);
+      setSupplements(byName(await store.listSupplements()));
+    },
+    [store],
+  );
+
+  const saveSupplementLog = useCallback(
+    async (log: SupplementLog) => {
+      await store.saveSupplementLog(log);
+      setSupplementLogs(await store.listSupplementLogs());
+    },
+    [store],
+  );
+
+  const deleteSupplementLog = useCallback(
+    async (id: string) => {
+      await store.deleteSupplementLog(id);
+      setSupplementLogs(await store.listSupplementLogs());
+    },
+    [store],
+  );
+
   const value = useMemo<DataContextValue>(
     () => ({
       loading,
@@ -368,6 +416,12 @@ export function DataProvider({
       drinkLogs,
       saveDrinkLog,
       deleteDrinkLog,
+      supplements,
+      saveSupplement,
+      deleteSupplement,
+      supplementLogs,
+      saveSupplementLog,
+      deleteSupplementLog,
     }),
     [
       loading,
@@ -403,6 +457,12 @@ export function DataProvider({
       drinkLogs,
       saveDrinkLog,
       deleteDrinkLog,
+      supplements,
+      saveSupplement,
+      deleteSupplement,
+      supplementLogs,
+      saveSupplementLog,
+      deleteSupplementLog,
     ],
   );
 
