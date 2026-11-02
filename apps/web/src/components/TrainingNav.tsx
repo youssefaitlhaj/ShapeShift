@@ -1,4 +1,5 @@
 import { NavLink } from "react-router-dom";
+import { useActiveTabInView } from "../lib/useActiveTabInView.js";
 
 const LINKS: ReadonlyArray<{ to: string; label: string; end?: boolean }> = [
   { to: "/training", label: "Overview", end: true },
@@ -15,8 +16,9 @@ const LINKS: ReadonlyArray<{ to: string; label: string; end?: boolean }> = [
  * views of one thing rather than more places to go.
  */
 export function TrainingNav({ live = false }: { live?: boolean }) {
+  const ref = useActiveTabInView<HTMLElement>();
   return (
-    <nav className="subnav" aria-label="Training">
+    <nav ref={ref} className="subnav" aria-label="Training">
       {LINKS.map(({ to, label, end }) => (
         <NavLink key={to} to={to} end={end === true}>
           {label}

@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Spinner } from "./Spinner.js";
+import { readDrag } from "../lib/pullGesture.js";
 import { useSync } from "../sync.js";
 
 /**
@@ -23,11 +24,11 @@ export function PullToSync({ children }: { children: ReactNode }) {
   const { sync, state } = useSync();
   const [distance, setDistance] = useState(0);
   const [armed, setArmed] = useState(false);
-  const startY = useRef<number | null>(null);
+  const start = useRef<{ x: number; y: number; pulling: boolean } | null>(null);
   const syncing = state === "syncing";
 
   const finish = useCallback(() => {
-    startY.current = null;
+    start.current = null;
     setArmed(false);
     if (distance >= THRESHOLD && !syncing) void sync();
     setDistance(0);
@@ -38,17 +39,31 @@ export function PullToSync({ children }: { children: ReactNode }) {
       // Only from a genuine resting position at the top. Mid-scroll, or with a
       // second finger down (a pinch), this is not a pull.
       if (window.scrollY > 0 || event.touches.length !== 1 || syncing) return;
-      startY.current = event.touches[0]?.clientY ?? null;
+      const touch = event.touches[0];
+      start.current = touch === undefined ? null : { x: touch.clientX, y: touch.clientY, pulling: false };
     }
 
     function onMove(event: TouchEvent) {
-      if (startY.current === null) return;
+      if (start.current === null) return;
+      const x = event.touches[0]?.clientX ?? 0;
       const y = event.touches[0]?.clientY ?? 0;
-      const raw = y - startY.current;
+      const raw = y - start.current.y;
+
+      // Nothing is claimed until the drag is known to be a pull: a sideways
+      // swipe on the tab bar must stay a scroll of the tabs.
+      if (!start.current.pulling) {
+        const read = readDrag(x - start.current.x, raw);
+        if (read === "undecided") return;
+        if (read === "not-pull") {
+          start.current = null;
+          return;
+        }
+        start.current.pulling = true;
+      }
 
       if (raw <= 0) {
         // Turned into an upward scroll: hand the gesture back to the page.
-        startY.current = null;
+        start.current = null;
         setDistance(0);
         setArmed(false);
         return;

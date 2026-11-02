@@ -1933,6 +1933,8 @@ body {
   background: var(--card-sunk);
   overflow-x: auto;
   scrollbar-width: none;
+  /* A swipe along the tabs scrolls them, never the page sideways. */
+  overscroll-behavior-x: contain;
 }
 
 .subnav a {
