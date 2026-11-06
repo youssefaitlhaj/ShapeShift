@@ -17,14 +17,15 @@
 :root {
   color-scheme: light;
 
-  --paper: #efeeea;
-  --card: #ffffff;
-  --card-sunk: #f7f6f2;
+  /* Warm ivory, so the gold reads as part of the page rather than on grey. */
+  --paper: #f4f1e4;
+  --card: #fffdf6;
+  --card-sunk: #faf7ec;
   --ink: #161512;
   --ink-2: #5b5951;
   --ink-3: #8a877e;
-  --rule: #dedcd5;
-  --rule-strong: #bfbcb2;
+  --rule: #e3dece;
+  --rule-strong: #c5bea6;
 
   /*
    * Brand bronze, sampled from the logo's metal.
@@ -34,9 +35,15 @@
    * boundary is what keeps it from being mistaken for a data series: colour
    * inside a chart still means data, colour outside it means the app.
    */
-  --brand: #7d6636;
-  --brand-ink: #ffffff;
-  --brand-soft: #7d663618;
+  /*
+   * Two tones of one gold. The pale one fills -- a button, a chosen chip -- with
+   * dark ink on it; it is far too faint for text or a line on a light page
+   * (1.2:1). The deep one is for text and lines, at 5.7:1 on the paper.
+   */
+  --brand: #6d5e13;
+  --brand-fill: #f7ef8a;
+  --brand-ink: #161512;
+  --brand-soft: #f7ef8a66;
 
   /* Data. Never used for chrome. */
   --series-weight: #2a78d6;
@@ -86,6 +93,7 @@
     --rule-strong: #45464e;
 
     --brand: #f7ef8a;
+    --brand-fill: #f7ef8a;
     --brand-ink: #161512;
     --brand-soft: #f7ef8a22;
 
@@ -123,6 +131,7 @@
   --rule-strong: #45464e;
 
   --brand: #f7ef8a;
+  --brand-fill: #f7ef8a;
   --brand-ink: #161512;
   --brand-soft: #f7ef8a22;
 
@@ -616,7 +625,7 @@ fieldset {
   padding: 10px 16px;
   border-radius: 7px;
   border: 1px solid var(--brand);
-  background: var(--brand);
+  background: var(--brand-fill);
   color: var(--brand-ink);
   cursor: pointer;
 }
@@ -665,8 +674,9 @@ fieldset {
 }
 
 .toggle button[aria-pressed="true"] {
-  background: var(--brand);
+  background: var(--brand-fill);
   color: var(--brand-ink);
+  box-shadow: inset 0 0 0 1px var(--brand);
 }
 
 /* ---- Chart ---------------------------------------------------------------- */
@@ -1150,7 +1160,7 @@ th {
 }
 
 .calendar-cell[data-selected="true"] {
-  background: var(--brand);
+  background: var(--brand-fill);
   border-color: var(--brand);
   color: var(--brand-ink);
 }
@@ -1222,7 +1232,7 @@ th {
 }
 
 .calendar-day[data-selected="true"] {
-  background: var(--brand);
+  background: var(--brand-fill);
   border-color: var(--brand);
   color: var(--brand-ink);
 }
@@ -2363,7 +2373,7 @@ body {
 }
 
 .set-done[aria-pressed="true"] {
-  background: var(--brand);
+  background: var(--brand-fill);
   border-color: var(--brand);
   color: var(--brand-ink);
 }
@@ -2740,7 +2750,7 @@ body {
 }
 
 .pick[data-on="true"] .pick-box {
-  background: var(--brand);
+  background: var(--brand-fill);
   border-color: var(--brand);
 }
 
@@ -3280,7 +3290,7 @@ body {
 }
 
 .chip[aria-pressed="true"] {
-  background: var(--brand);
+  background: var(--brand-fill);
   border-color: var(--brand);
   color: var(--brand-ink);
 }
@@ -3684,7 +3694,7 @@ body {
 
 .dose-row[data-state="taken"] .dose-tick {
   border-color: var(--brand);
-  background: var(--brand);
+  background: var(--brand-fill);
   color: var(--brand-ink);
 }
 
