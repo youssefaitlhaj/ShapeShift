@@ -34,9 +34,9 @@
    * boundary is what keeps it from being mistaken for a data series: colour
    * inside a chart still means data, colour outside it means the app.
    */
-  --brand: #7d6636;
-  --brand-ink: #ffffff;
-  --brand-soft: #7d663618;
+  --brand: #f7ef8a;
+  --brand-ink: #161512;
+  --brand-soft: #f7ef8a40;
 
   /* Data. Never used for chrome. */
   --series-weight: #2a78d6;
@@ -85,9 +85,9 @@
     --rule: #34353b;
     --rule-strong: #45464e;
 
-    --brand: #c9b489;
-    --brand-ink: #212226;
-    --brand-soft: #c9b48922;
+    --brand: #f7ef8a;
+    --brand-ink: #161512;
+    --brand-soft: #f7ef8a22;
 
     --series-weight: #3987e5;
     --series-lean: #199e70;
@@ -122,9 +122,9 @@
   --rule: #34353b;
   --rule-strong: #45464e;
 
-  --brand: #c9b489;
-  --brand-ink: #212226;
-  --brand-soft: #c9b48922;
+  --brand: #f7ef8a;
+  --brand-ink: #161512;
+  --brand-soft: #f7ef8a22;
 
   --series-weight: #3987e5;
   --series-lean: #199e70;
