@@ -9,12 +9,15 @@ import {
   describeEntry,
   dosesFor,
   entryFrom,
+  isDue,
   logDose,
+  nextDates,
   openDoses,
   suggestTiming,
   supplementDays,
   supplementFromProduct,
   supplementWithCode,
+  withInterval,
 } from "./supplements.js";
 import { SOURCE_GROUPS } from "./sources.js";
 import type { PlanEntry, Supplement, SupplementLog } from "../storage/types.js";
@@ -272,5 +275,61 @@ describe("describeEntry", () => {
 
   it("leaves out a meal that doesn't matter", () => {
     expect(describeEntry({ id: "x", time: "09:00", meal: "any", days: [6] })).toBe("09:00 · Sat");
+  });
+});
+
+describe("every few days", () => {
+  const every5 = withInterval(entry("e", "09:00"), { everyDays: 5, startsOn: SAT });
+
+  it("is due on the start and every interval after it, whatever the weekday", () => {
+    expect(isDue(every5, SAT)).toBe(true);
+    expect(isDue(every5, "2026-11-04")).toBe(false);
+    expect(isDue(every5, "2026-11-05")).toBe(true);
+    expect(isDue(every5, "2026-11-10")).toBe(true);
+  });
+
+  it("isn't due before it starts", () => {
+    expect(isDue(every5, "2026-10-26")).toBe(false);
+  });
+
+  it("works out the next dates, from today or from a start still ahead", () => {
+    expect(nextDates(every5, "2026-11-06", 3)).toEqual(["2026-11-10", "2026-11-15", "2026-11-20"]);
+    expect(nextDates(every5, "2026-11-10", 1)).toEqual(["2026-11-10"]);
+    expect(nextDates(every5, "2026-10-01", 2)).toEqual([SAT, "2026-11-05"]);
+  });
+
+  it("counts calendar days across a clock change", () => {
+    // Europe moved its clocks back on 2026-10-25.
+    const every2 = withInterval(entry("e", "09:00"), { everyDays: 2, startsOn: "2026-10-24" });
+    expect(isDue(every2, "2026-10-26")).toBe(true);
+    expect(isDue(every2, "2026-10-27")).toBe(false);
+  });
+
+  it("asks for a dose only on its days, and doesn't count the others as missed", () => {
+    const s = supplement("a", [every5], SAT);
+    const now = { date: "2026-11-05", time: "12:00" };
+    expect(dosesFor([s], [], "2026-11-04", now)).toEqual([]);
+    expect(dosesFor([s], [], "2026-11-05", now).map((d) => d.state)).toEqual(["due"]);
+    expect(supplementDays(s, [log("a", SAT, "e")], "2026-11-05", 6).map((d) => d.state)).toEqual([
+      "taken", "off", "off", "off", "off", "pending",
+    ]);
+  });
+
+  it("goes back to weekdays, and the next dates follow them", () => {
+    const back = withInterval({ ...every5, days: [1] }, null);
+    expect(back).toEqual({ id: "e", time: "09:00", meal: "with", days: [1] });
+    expect(nextDates(back, SAT, 2)).toEqual(["2026-11-02", "2026-11-09"]);
+  });
+
+  it("says how often", () => {
+    expect(describeEntry(every5)).toBe("With a meal · 09:00 · every 5 days");
+  });
+
+  it("is accepted by the server, and an interval with no start isn't", () => {
+    const s = { id: newId(), name: "Vitamin D", startedOn: SAT, plan: [{ ...every5, id: newId() }] };
+    expect(supplementSchema.safeParse(s).success).toBe(true);
+    const { startsOn: _, ...noStart } = s.plan[0]!;
+    expect(supplementSchema.safeParse({ ...s, plan: [noStart] }).success).toBe(false);
+    expect(supplementSchema.safeParse({ ...s, plan: [{ ...s.plan[0], everyDays: 1 }] }).success).toBe(false);
   });
 });

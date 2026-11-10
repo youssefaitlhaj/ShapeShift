@@ -4,6 +4,7 @@ import { BarcodeScanner } from "../components/BarcodeScanner.js";
 import { ConfirmDialog } from "../components/ConfirmDialog.js";
 import { DateField } from "../components/DateField.js";
 import { Modal } from "../components/Modal.js";
+import { NumberField } from "../components/NumberField.js";
 import { Spinner } from "../components/Spinner.js";
 import { useData } from "../data.js";
 import { type SupplementProduct, lookupSupplement, searchSupplementProducts } from "../lib/foods.js";
@@ -13,6 +14,7 @@ import {
   EVERY_DAY,
   type DayState,
   type Dose,
+  MAX_EVERY_DAYS,
   MEAL_LABELS,
   WEEK,
   adherence,
@@ -21,10 +23,12 @@ import {
   dosesFor,
   entryFrom,
   logDose,
+  nextDates,
   suggestTiming,
   supplementDays,
   supplementFromProduct,
   supplementWithCode,
+  withInterval,
 } from "../lib/supplements.js";
 import { useClock } from "../lib/useClock.js";
 import { useOnline } from "../lib/useOnline.js";
@@ -37,6 +41,24 @@ const HISTORY_DAYS = 14;
 
 /** Where a new time starts when nothing is suggested. */
 const NEW_ENTRY = { time: "09:00", meal: "any" } as const;
+
+/** Where "every few days" starts when it's first chosen: every other day. */
+const FIRST_INTERVAL = 2;
+
+/** "today", "tomorrow" or "Sun 15 Nov", for when a dose is next. */
+function dueLabel(date: string, today: string): string {
+  if (date === today) return "today";
+  if (date === addDays(today, 1)) return "tomorrow";
+  return new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+}
+
+/** An entry as the list shows it, with the next date when it runs every few days. */
+function entrySummary(entry: PlanEntry, today: string): string {
+  const described = describeEntry(entry);
+  if (entry.everyDays === undefined) return described;
+  const [next] = nextDates(entry, today, 1);
+  return next === undefined ? described : `${described}, next ${dueLabel(next, today)}`;
+}
 
 type Editing = { kind: "new" } | { kind: "found"; supplement: Supplement } | { kind: "edit"; supplement: Supplement };
 
@@ -233,7 +255,7 @@ export function Supplements() {
                     <span className="food-row-sub">
                       {supplement.brand !== undefined && `${supplement.brand} · `}
                       {supplement.dose !== undefined && `${supplement.dose} · `}
-                      {supplement.plan.length === 0 ? "Not in your plan yet" : supplement.plan.map(describeEntry).join("; ")}
+                      {supplement.plan.length === 0 ? "Not in your plan yet" : supplement.plan.map((e) => entrySummary(e, today)).join("; ")}
                     </span>
                   </span>
                 </button>
@@ -372,6 +394,16 @@ function SupplementEditor({
   const suggestion = suggestTiming(name);
 
   const change = (id: string, part: Partial<PlanEntry>) => setPlan((p) => p.map((e) => (e.id === id ? { ...e, ...part } : e)));
+  const replace = (next: PlanEntry) => setPlan((p) => p.map((e) => (e.id === next.id ? next : e)));
+  /** Entries whose "every … days" is half typed, or empty: they can't be saved yet. */
+  const [unsettled, setUnsettled] = useState<ReadonlySet<string>>(new Set());
+  const settle = (id: string, ok: boolean) =>
+    setUnsettled((u) => {
+      const next = new Set(u);
+      if (ok) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   function toggleDay(entry: PlanEntry, day: number) {
     const has = entry.days.includes(day);
@@ -381,7 +413,8 @@ function SupplementEditor({
   }
 
   const timesOk = plan.every((e) => /^([01]\d|2[0-3]):[0-5]\d$/.test(e.time));
-  const valid = name.trim() !== "" && timesOk;
+  const intervalsOk = plan.every((e) => !unsettled.has(e.id) && (e.startsOn === undefined || /^\d{4}-\d{2}-\d{2}$/.test(e.startsOn)));
+  const valid = name.trim() !== "" && timesOk && intervalsOk;
 
   function save() {
     const out: Supplement = {
@@ -478,7 +511,10 @@ function SupplementEditor({
                 type="button"
                 className="icon-btn"
                 aria-label={`Remove ${entry.time}`}
-                onClick={() => setPlan((p) => p.filter((e) => e.id !== entry.id))}
+                onClick={() => {
+                  setPlan((p) => p.filter((e) => e.id !== entry.id));
+                  settle(entry.id, true);
+                }}
               >
                 ✕
               </button>
@@ -496,20 +532,80 @@ function SupplementEditor({
                 </button>
               ))}
             </div>
-            <div className="chips" role="group" aria-label="Days">
-              {WEEK.map(({ day, short, letter }) => (
-                <button
-                  key={day}
-                  type="button"
-                  className="chip plan-day"
-                  aria-label={short}
-                  aria-pressed={entry.days.includes(day)}
-                  onClick={() => toggleDay(entry, day)}
-                >
-                  {letter}
-                </button>
-              ))}
+            <div className="chips" role="group" aria-label="How often">
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={entry.everyDays === undefined}
+                onClick={() => {
+                  replace(withInterval(entry, null));
+                  settle(entry.id, true);
+                }}
+              >
+                On weekdays
+              </button>
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={entry.everyDays !== undefined}
+                onClick={() => entry.everyDays === undefined && replace(withInterval(entry, { everyDays: FIRST_INTERVAL, startsOn: today }))}
+              >
+                Every few days
+              </button>
             </div>
+            {entry.everyDays === undefined ? (
+              <div className="chips" role="group" aria-label="Days">
+                {WEEK.map(({ day, short, letter }) => (
+                  <button
+                    key={day}
+                    type="button"
+                    className="chip plan-day"
+                    aria-label={short}
+                    aria-pressed={entry.days.includes(day)}
+                    onClick={() => toggleDay(entry, day)}
+                  >
+                    {letter}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <>
+                <div className="field-row">
+                  <div className="field" style={{ margin: 0 }}>
+                    <label htmlFor={`every-${entry.id}`}>Every how many days</label>
+                    <NumberField
+                      id={`every-${entry.id}`}
+                      integer
+                      min={2}
+                      max={MAX_EVERY_DAYS}
+                      placeholder="5"
+                      value={entry.everyDays}
+                      onChange={(everyDays) => {
+                        settle(entry.id, everyDays !== undefined);
+                        if (everyDays !== undefined) change(entry.id, { everyDays });
+                      }}
+                    />
+                  </div>
+                  <div className="field" style={{ margin: 0 }}>
+                    <label htmlFor={`starts-${entry.id}`}>First dose</label>
+                    <DateField
+                      id={`starts-${entry.id}`}
+                      value={entry.startsOn ?? today}
+                      onChange={(startsOn) => change(entry.id, { startsOn })}
+                    />
+                  </div>
+                </div>
+                {unsettled.has(entry.id) ? (
+                  <p className="hint" style={{ margin: 0 }}>
+                    Enter a number from 2 to {MAX_EVERY_DAYS}. For every day, choose On weekdays.
+                  </p>
+                ) : (
+                  <p className="hint" style={{ margin: 0 }}>
+                    Next: {nextDates(entry, today, 4).map((d) => dueLabel(d, today)).join(", ")}
+                  </p>
+                )}
+              </>
+            )}
           </fieldset>
         ))}
       </div>

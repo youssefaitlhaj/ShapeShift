@@ -147,9 +147,59 @@ function weekday(iso: string): number {
   return new Date(y, m - 1, d).getDay();
 }
 
+/** Whole days from `a` to `b`, counted on the calendar so a clock change can't make one 23 hours. */
+function daysBetween(a: string, b: string): number {
+  const utc = (iso: string) => {
+    const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((utc(b) - utc(a)) / 86_400_000);
+}
+
+/** Longest interval the plan allows: past three months it's no longer a routine. */
+export const MAX_EVERY_DAYS = 90;
+
+/**
+ * Whether an entry runs on a date. An interval runs on its start date and every
+ * `everyDays` after it, whatever the weekday; a missed dose doesn't move the
+ * next one, so the schedule stays where you can count on it.
+ */
+export function isDue(entry: PlanEntry, date: string): boolean {
+  if (entry.everyDays !== undefined && entry.startsOn !== undefined) {
+    const since = daysBetween(entry.startsOn, date);
+    return since >= 0 && since % entry.everyDays === 0;
+  }
+  return entry.days.includes(weekday(date));
+}
+
+/** The next `count` dates the entry runs on, from `from` on (itself included). */
+export function nextDates(entry: PlanEntry, from: string, count: number): string[] {
+  const out: string[] = [];
+  if (entry.everyDays !== undefined && entry.startsOn !== undefined) {
+    const since = daysBetween(entry.startsOn, from);
+    // The first due date on or after `from`: the start itself, if it's still ahead.
+    let next = since <= 0 ? entry.startsOn : addDays(entry.startsOn, Math.ceil(since / entry.everyDays) * entry.everyDays);
+    while (out.length < count) {
+      out.push(next);
+      next = addDays(next, entry.everyDays);
+    }
+    return out;
+  }
+  if (entry.days.length === 0) return out;
+  for (let date = from; out.length < count; date = addDays(date, 1)) if (isDue(entry, date)) out.push(date);
+  return out;
+}
+
+/** The entry turned into an interval of `everyDays` from `startsOn`, or back to weekdays. */
+export function withInterval(entry: PlanEntry, interval: { everyDays: number; startsOn: string } | null): PlanEntry {
+  const { everyDays: _e, startsOn: _s, ...rest } = entry;
+  if (interval === null) return rest;
+  // Kept as every day so a client that doesn't know intervals still asks daily rather than never.
+  return { ...rest, days: [...EVERY_DAY], everyDays: interval.everyDays, startsOn: interval.startsOn };
+}
+
 function entriesOn(supplement: Supplement, date: string): PlanEntry[] {
-  const day = weekday(date);
-  return supplement.plan.filter((e) => e.days.includes(day)).sort((a, b) => a.time.localeCompare(b.time));
+  return supplement.plan.filter((e) => isDue(e, date)).sort((a, b) => a.time.localeCompare(b.time));
 }
 
 /**
@@ -291,6 +341,7 @@ export const WEEK: ReadonlyArray<{ day: number; short: string; letter: string }>
 /** The whole of an entry: when, and on which days unless it's all of them. */
 export function describeEntry(entry: PlanEntry): string {
   const when = describeWhen(entry);
+  if (entry.everyDays !== undefined) return `${when} · every ${entry.everyDays} days`;
   if (entry.days.length >= 7) return when;
   const days = WEEK.filter((w) => entry.days.includes(w.day)).map((w) => w.short);
   return `${when} · ${days.join(", ")}`;

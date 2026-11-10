@@ -291,14 +291,25 @@ export interface DrinkLog {
 /** How a dose sits with food. "any" is for one where the meal doesn't matter. */
 export type MealTiming = "before" | "with" | "after" | "any";
 
-/** One line of a supplement's plan: a dose at a time, on some days of the week. */
+/**
+ * One line of a supplement's plan: a dose at a time, on some days of the week,
+ * or every few days.
+ */
 export interface PlanEntry {
   id: string;
   /** Local clock time, "HH:MM". */
   time: string;
   meal: MealTiming;
-  /** Weekdays it runs on, 0 for Sunday, as Date.getDay counts them. */
+  /**
+   * Weekdays it runs on, 0 for Sunday, as Date.getDay counts them. Ignored when
+   * `everyDays` is set, and kept as every day then, so the entry stays valid
+   * for a client that predates the interval.
+   */
   days: number[];
+  /** Every this many days (2 or more) instead of on weekdays, counted from `startsOn`. */
+  everyDays?: number;
+  /** ISO date of the first dose of an interval; it's due again every `everyDays` after. */
+  startsOn?: string;
 }
 
 /**

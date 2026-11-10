@@ -318,17 +318,25 @@ export const drinkLogSchema = z.object({
 
 /*
  * Supplements. A plan entry says when: a local clock time, how it sits with a
- * meal, and which weekdays (0 is Sunday, as Date.getDay counts them).
+ * meal, and which weekdays (0 is Sunday, as Date.getDay counts them) -- or
+ * every few days from a start date.
  */
 const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a time like 08:30.");
 const supplementName = z.string().trim().min(1).max(80);
 
-const planEntrySchema = z.object({
-  id: z.string().uuid(),
-  time: clockTime,
-  meal: z.enum(["before", "with", "after", "any"]),
-  days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
-});
+const planEntrySchema = z
+  .object({
+    id: z.string().uuid(),
+    time: clockTime,
+    meal: z.enum(["before", "with", "after", "any"]),
+    days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+    /** Every this many days, counted from `startsOn`, in place of the weekdays. */
+    everyDays: z.number().int().min(2).max(90).optional(),
+    startsOn: isoDate.optional(),
+  })
+  .refine((e) => (e.everyDays === undefined) === (e.startsOn === undefined), {
+    message: "An interval needs both how often and when it starts.",
+  });
 
 export const supplementSchema = z.object({
   id: z.string().uuid(),
