@@ -61,6 +61,15 @@ describe("the demo story", () => {
     expect(last.rightArmCm! - first.rightArmCm!).toBeGreaterThanOrEqual(1);
   });
 
+  it("starts with a full tape on the first day of the cut", () => {
+    const c = ctx("2026-11-21");
+    const phases = demoPhases(c);
+    const first = demoEntries(c, phases)[0]!;
+    expect(first.recordedAt).toBe(phases[0]!.startedAt);
+    expect(first.waistCm).toBeGreaterThanOrEqual(91.5);
+    expect(first.weightKg).toBeGreaterThanOrEqual(83.5);
+  });
+
   it("keeps entries in date order, one per day", () => {
     const c = ctx("2026-11-21");
     const dates = demoEntries(c, demoPhases(c)).map((x) => x.recordedAt);

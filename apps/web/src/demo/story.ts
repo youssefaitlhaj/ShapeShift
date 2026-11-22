@@ -99,9 +99,10 @@ export function demoEntries({ today, random }: StoryContext, phases: Phase[]): E
   const tape = (m: Measure, date: string, offset = 0) => round(at(m, date) + offset + random.between(-0.2, 0.2), 0.5);
   const weight = (date: string) => round(at("weightKg", date) + random.between(-0.5, 0.5), 0.1);
 
-  // A full tape on today's weekday each week, and two weigh-ins in between.
-  const full = new Set<string>();
-  for (let date = today; date >= cutStart; date = addDays(date, -7)) full.add(date);
+  // A full tape on the cut's first day and on today's weekday each week, with
+  // two weigh-ins in between.
+  const full = new Set<string>([cutStart]);
+  for (let date = today; date > cutStart; date = addDays(date, -7)) full.add(date);
   const weighIns = new Set<string>();
   for (const date of full) {
     for (const gap of [2, 4]) {
