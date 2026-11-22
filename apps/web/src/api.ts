@@ -5,6 +5,8 @@
  * decided in exactly one place.
  */
 
+import { isDemo } from "./demo/mode.js";
+
 /**
  * Where the API lives.
  *
@@ -63,6 +65,10 @@ async function readJson(response: Response, path: string): Promise<unknown> {
 }
 
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  // The demo has no server. Refusing here, in the one place every call passes
+  // through, is what guarantees no screen can reach it -- whatever it forgets.
+  if (isDemo()) throw new ApiError("Not in the demo.", 0);
+
   // Built up rather than spread inline: under exactOptionalPropertyTypes an
   // explicit `headers: undefined` is not the same as omitting the key.
   const headers: Record<string, string> = {};

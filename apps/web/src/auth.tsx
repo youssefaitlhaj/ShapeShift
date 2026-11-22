@@ -28,7 +28,7 @@ export interface RegistrationDetails {
   birthDate: string;
 }
 
-interface AuthContextValue {
+export interface AuthContextValue {
   loading: boolean;
   user: AccountUser | null;
   /** `identifier` is an email address or a username — either works. */
@@ -133,7 +133,7 @@ export function initialAuthState(): InitialAuthState {
   return cached === null ? { loading: true, user: null } : { loading: false, user: cached };
 }
 
-const AuthContext = createContext<AuthContextValue | null>(null);
+export const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   // Computed once, on mount: see initialAuthState for why the first frame is

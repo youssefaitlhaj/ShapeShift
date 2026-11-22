@@ -19,7 +19,7 @@ import type { Store } from "./storage/types.js";
 
 export type SyncState = "idle" | "syncing" | "offline" | "conflicts" | "error";
 
-interface SyncContextValue {
+export interface SyncContextValue {
   store: Store;
   state: SyncState;
   online: boolean;
@@ -36,7 +36,7 @@ interface SyncContextValue {
   dismissConflicts(): void;
 }
 
-const SyncContext = createContext<SyncContextValue | null>(null);
+export const SyncContext = createContext<SyncContextValue | null>(null);
 
 /**
  * Owns this device's copy of the data and keeps it in step with the server.

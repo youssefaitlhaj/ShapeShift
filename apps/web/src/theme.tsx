@@ -7,6 +7,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { DEMO_THEME_KEY, isDemo } from "./demo/mode.js";
 
 export type ThemeChoice = "system" | "light" | "dark";
 type Resolved = "light" | "dark";
@@ -72,10 +73,13 @@ interface ThemeContextValue {
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
-const STORAGE_KEY = "shapeshift.theme.v1";
+/** The demo keeps its own, so a visitor's choice never reaches a real user. */
+function storageKey(): string {
+  return isDemo() ? DEMO_THEME_KEY : "shapeshift.theme.v1";
+}
 
 function readChoice(): ThemeChoice {
-  const stored = window.localStorage.getItem(STORAGE_KEY);
+  const stored = window.localStorage.getItem(storageKey());
   return stored === "light" || stored === "dark" ? stored : "system";
 }
 
@@ -102,8 +106,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setChoice = useCallback((next: ThemeChoice) => {
     setChoiceState(next);
-    if (next === "system") window.localStorage.removeItem(STORAGE_KEY);
-    else window.localStorage.setItem(STORAGE_KEY, next);
+    if (next === "system") window.localStorage.removeItem(storageKey());
+    else window.localStorage.setItem(storageKey(), next);
   }, []);
 
   const value = useMemo<ThemeContextValue>(
