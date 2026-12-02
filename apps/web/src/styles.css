@@ -4315,3 +4315,76 @@ body {
     padding: 28px 28px 32px;
   }
 }
+
+/* ---- Music (Spotify) ------------------------------------------------------- */
+.music-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 24px);
+  max-width: 856px;
+  margin: 0 auto 12px;
+  padding: 8px;
+  border: 1px solid var(--rule);
+  border-radius: 18px;
+  background: var(--card);
+}
+
+.music-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--card-sunk);
+  color: var(--brand);
+}
+
+.music-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.music-title,
+.music-sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.music-title {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.music-sub {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.music-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 99px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.music-btn[data-primary] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.music-bar .gym-btn {
+  min-height: 44px;
+  font-size: 14px;
+}

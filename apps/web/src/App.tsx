@@ -28,6 +28,7 @@ import { Drinks } from "./screens/Drinks.js";
 import { Supplements } from "./screens/Supplements.js";
 import { MyMeals } from "./screens/MyMeals.js";
 import { SavedMealEditor } from "./screens/SavedMealEditor.js";
+import { SpotifyCallback } from "./screens/SpotifyCallback.js";
 import { useWorkoutDraft } from "./lib/useWorkoutDraft.js";
 
 import { isReady } from "./storage/types.js";
@@ -436,7 +437,7 @@ export function App() {
             path="/settings"
             element={
               <>
-                <PageHead title="Settings" lead="Units, appearance and your password." />
+                <PageHead title="Settings" lead="Units, appearance, music and your password." />
                 <Settings />
               </>
             }
@@ -453,6 +454,7 @@ export function App() {
               </>
             }
           />
+          <Route path="/spotify" element={<SpotifyCallback />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </ErrorBoundary>

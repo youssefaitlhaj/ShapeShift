@@ -9,6 +9,7 @@ import {
 } from "react";
 import { ApiError, request } from "./api.js";
 import { clearMealDrafts } from "./storage/mealDrafts.js";
+import { forgetSpotify } from "./lib/spotify.js";
 
 export interface AccountUser {
   id: string;
@@ -229,10 +230,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     // A half-built meal must not be waiting for whoever signs in next on this tab.
     clearMealDrafts();
+    // Nor this account's Spotify.
+    if (user !== null) forgetSpotify(user.id);
     setUser(null);
     rememberSession(false);
     cacheUser(null);
-  }, []);
+  }, [user]);
 
   const value = useMemo<AuthContextValue>(
     () => ({ loading, user, signIn, register, signOut, refresh }),

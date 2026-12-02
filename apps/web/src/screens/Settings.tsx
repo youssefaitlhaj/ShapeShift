@@ -4,6 +4,7 @@ import { request } from "../api.js";
 import { PasswordInput } from "../components/PasswordInput.js";
 import { useData } from "../data.js";
 import { THEMES, useTheme } from "../theme.js";
+import { useSpotify } from "../lib/useSpotify.js";
 
 const MIN_PASSWORD = 12;
 
@@ -16,6 +17,7 @@ const MIN_PASSWORD = 12;
 export function Settings() {
   const { profile, saveProfile } = useData();
   const { choice, setChoice } = useTheme();
+  const music = useSpotify(false);
 
   const [unitsSaved, setUnitsSaved] = useState(false);
   const [current, setCurrent] = useState("");
@@ -124,6 +126,34 @@ export function Settings() {
           ))}
         </div>
       </section>
+
+      {music.available && (
+        <section className="card stack" style={{ gap: 14 }}>
+          <div>
+            <p className="eyebrow" style={{ margin: 0 }}>
+              Music
+            </p>
+            <p className="chart-note">
+              See the song and play, pause or skip Spotify from gym mode. Needs Spotify Premium. You sign in on
+              Spotify's own page; the connection is kept on this device.
+            </p>
+          </div>
+          {music.connected ? (
+            <div className="row">
+              <span>Spotify is connected.</span>
+              <button className="btn" data-variant="quiet" type="button" onClick={music.disconnect}>
+                Disconnect
+              </button>
+            </div>
+          ) : (
+            <div className="row">
+              <button className="btn" type="button" onClick={() => music.connect("/settings")}>
+                Connect Spotify
+              </button>
+            </div>
+          )}
+        </section>
+      )}
 
       <form className="card stack" style={{ gap: 14 }} onSubmit={onPassword}>
         <div>

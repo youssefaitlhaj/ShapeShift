@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { ConfirmDialog } from "../components/ConfirmDialog.js";
 import { Modal } from "../components/Modal.js";
+import { MusicBar } from "../components/MusicBar.js";
 import { NotesButton, planNoteItems } from "../components/NotesButton.js";
 import { NumberField } from "../components/NumberField.js";
 import { WorkoutEditor } from "../components/WorkoutEditor.js";
@@ -444,6 +445,8 @@ export function GymMode({ profile, draft }: { profile: ReadyProfile; draft: Work
           </div>
         </div>
       )}
+
+      <MusicBar returnTo="/training/workout" />
 
       {paused && (
         <div className="gym-paused" role="dialog" aria-label="Workout paused">
