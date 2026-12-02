@@ -1121,7 +1121,9 @@ app.get("/sync", async (request, reply) => {
   return snapshot(userId);
 });
 
-app.post("/sync", async (request, reply) => {
+// A device back from a long time offline pushes everything at once: past the
+// default 1 MB body limit and 5 s transaction, it would fail on every retry.
+app.post("/sync", { bodyLimit: 10_000_000 }, async (request, reply) => {
   const userId = await requireUser(request, reply);
   if (userId === null) return;
   const push = syncPushSchema.parse(request.body);
@@ -1242,7 +1244,7 @@ app.post("/sync", async (request, reply) => {
       if (existing === null) await tx.supplementLog.create({ data: { ...data, userId } });
       else await tx.supplementLog.update({ where: { id: fields.id }, data });
     }
-  });
+  }, { maxWait: 10_000, timeout: 120_000 });
 
   // Return the result rather than an ack: the client needs the server's own
   // updatedAt stamps to set its watermark, and a second GET would race a write

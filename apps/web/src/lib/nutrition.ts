@@ -1,5 +1,6 @@
 import { NO_NUTRIENTS, type Nutrients, portionNutrients, sumNutrients } from "@shapeshift/core";
 import type { Food } from "./foods.js";
+import { todayIso } from "./format.js";
 import type { FavoriteFood, Meal, MealItem, MealSlot } from "../storage/types.js";
 
 /**
@@ -122,17 +123,8 @@ export function favoriteFrom(food: Food, newId: () => string): FavoriteFood {
   return fav;
 }
 
-/**
- * Today on this device's clock.
- *
- * Not `todayIso()`, which reads the UTC date: in Germany a snack at half past
- * midnight would land on the day before. A food log is kept by the local day.
- */
-export function localToday(now = new Date()): string {
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${m}-${d}`;
-}
+/** Today on this device's clock: a food log is kept by the local day. */
+export const localToday = todayIso;
 
 export function addDays(iso: string, days: number): string {
   const [y, m, d] = iso.split("-").map(Number) as [number, number, number];

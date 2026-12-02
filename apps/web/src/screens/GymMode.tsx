@@ -90,6 +90,29 @@ export function GymMode({ profile, draft }: { profile: ReadyProfile; draft: Work
     };
   }, []);
 
+  // The screen stays on between sets. The browser drops the lock whenever the page is hidden, so take it again on return.
+  useEffect(() => {
+    let lock: WakeLockSentinel | null = null;
+    let gone = false;
+    const take = () => {
+      if (document.visibilityState !== "visible" || navigator.wakeLock === undefined) return;
+      navigator.wakeLock
+        .request("screen")
+        .then((sentinel) => {
+          if (gone) void sentinel.release();
+          else lock = sentinel;
+        })
+        .catch(() => undefined); // refused (battery saver, old browser): the screen just sleeps as before
+    };
+    take();
+    document.addEventListener("visibilitychange", take);
+    return () => {
+      gone = true;
+      document.removeEventListener("visibilitychange", take);
+      void lock?.release();
+    };
+  }, []);
+
   const update = useCallback(
     (change: (d: WorkoutDraft) => WorkoutDraft) => setDraft((d) => (d === null ? d : change(d))),
     [setDraft],

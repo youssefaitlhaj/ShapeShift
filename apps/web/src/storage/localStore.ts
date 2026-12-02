@@ -15,6 +15,7 @@ import type {
 } from "./types.js";
 import { isLegacyProfile, migrateLegacyProfile } from "./migrate.js";
 import { entriesInPhase } from "../lib/phases.js";
+import { todayIso } from "../lib/format.js";
 
 const LEGACY_PROFILE_KEY = "shapeshift.profile.v1";
 const PROFILE_KEY = "shapeshift.profile.v2";
@@ -74,7 +75,7 @@ function ensureMigrated(): void {
   const { profile, phase } = migrateLegacyProfile(
     legacy,
     sortByDate(read<Entry[]>(ENTRIES_KEY, [])),
-    new Date().toISOString().slice(0, 10),
+    todayIso(),
     () => crypto.randomUUID(),
   );
 

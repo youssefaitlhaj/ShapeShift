@@ -2093,7 +2093,16 @@ body {
   padding: 3px;
   border: 1px solid var(--rule);
   border-radius: 9px;
-  background: var(--card-sunk);
+  /*
+   * A shade on an edge only while more tabs sit past it: the "local" covers
+   * scroll with the tabs and hide the fixed shades once that end is reached.
+   */
+  background:
+    linear-gradient(to right, var(--card-sunk) 40%, transparent) left / 28px 100% no-repeat local,
+    linear-gradient(to left, var(--card-sunk) 40%, transparent) right / 28px 100% no-repeat local,
+    linear-gradient(to right, var(--ink-3), transparent) left / 14px 100% no-repeat scroll,
+    linear-gradient(to left, var(--ink-3), transparent) right / 14px 100% no-repeat scroll,
+    var(--card-sunk);
   overflow-x: auto;
   scrollbar-width: none;
   /* A swipe along the tabs scrolls them, never the page sideways. */
@@ -3624,8 +3633,8 @@ body {
 }
 
 .dose-chips {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 8px;
 }
 
