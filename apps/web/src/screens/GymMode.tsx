@@ -21,6 +21,7 @@ import {
   setDefaults,
 } from "../lib/gym.js";
 import {
+  MAX_LOAD_KG,
   MAX_SETS,
   finishWorkout,
   formatClock,
@@ -32,14 +33,13 @@ import {
   workoutVolume,
 } from "../lib/training.js";
 import { type WorkoutDraft, useNow, useWorkoutDraft, writeDraft } from "../lib/useWorkoutDraft.js";
-import type { ReadyProfile } from "../storage/types.js";
+import type { ReadyProfile, WorkoutExercise } from "../storage/types.js";
 
 /** Used when an exercise has no rest of its own. */
 const DEFAULT_REST_SECONDS = 90;
 
 /** The server caps a session at a day; a forgotten open workout mustn't exceed it. */
 const MAX_DURATION_MIN = 24 * 60;
-const MAX_LOAD_KG = 1000;
 
 function Glyph({ d, size = 20 }: { d: string; size?: number }) {
   return (
@@ -130,25 +130,21 @@ export function GymMode({ profile, draft }: { profile: ReadyProfile; draft: Work
     update((d) => ({ ...d, focus: index }));
   }
 
-  function setDone() {
-    if (exercise === undefined || si === -1) return;
-    const seconds = exercise.restSeconds ?? DEFAULT_REST_SECONDS;
+  /** Starts the rest after a set, from either view. */
+  function startRest(done: WorkoutExercise) {
+    const seconds = done.restSeconds ?? DEFAULT_REST_SECONDS;
+    if (seconds <= 0) return;
     // Runs inside the tap: the one moment the browser allows audio to be
     // switched on for the alarm that comes later.
     unlockAlarm();
+    update((d) => ({ ...d, restUntil: new Date(Date.now() + seconds * 1000).toISOString(), restTotal: seconds }));
+  }
+
+  function setDone() {
+    if (exercise === undefined || si === -1) return;
     setPending(null);
-    update((d) => {
-      const next: WorkoutDraft = {
-        ...d,
-        workout: logSet(d.workout, ei, si, values),
-        focus: ei,
-      };
-      if (seconds > 0) {
-        next.restUntil = new Date(Date.now() + seconds * 1000).toISOString();
-        next.restTotal = seconds;
-      }
-      return next;
-    });
+    update((d) => ({ ...d, workout: logSet(d.workout, ei, si, values), focus: ei }));
+    startRest(exercise);
   }
 
   function oneMore() {
@@ -315,16 +311,7 @@ export function GymMode({ profile, draft }: { profile: ReadyProfile; draft: Work
             onChange={(next) => update((d) => ({ ...d, workout: next }))}
             history={workouts}
             units={units}
-            onSetDone={(ex) => {
-              const seconds = ex.restSeconds ?? DEFAULT_REST_SECONDS;
-              if (seconds <= 0) return;
-              unlockAlarm();
-              update((d) => ({
-                ...d,
-                restUntil: new Date(Date.now() + seconds * 1000).toISOString(),
-                restTotal: seconds,
-              }));
-            }}
+            onSetDone={startRest}
             plan={plan}
           />
         </div>

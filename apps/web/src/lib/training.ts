@@ -169,6 +169,7 @@ export function suggestNext(
 /** The server's bounds on a workout, mirrored so nothing logged here can fail a sync. */
 export const MAX_EXERCISES = 40;
 export const MAX_SETS = 50;
+export const MAX_LOAD_KG = 1000;
 
 function blankSet(newId: () => string, weightKg?: number): WorkoutSet {
   const set: WorkoutSet = { id: newId(), kind: "working", done: false };

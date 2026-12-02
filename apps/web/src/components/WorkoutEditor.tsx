@@ -8,6 +8,7 @@ import {
   lastPerformance,
   loggedExerciseNames,
   MAX_EXERCISES,
+  MAX_LOAD_KG,
   MAX_SETS,
   nextSet,
   repTarget,
@@ -19,7 +20,6 @@ import { ExerciseNameField } from "./ExerciseNameField.js";
 import { NumberField } from "./NumberField.js";
 import { NotesButton } from "./NotesButton.js";
 
-const MAX_LOAD_KG = 1000;
 
 /** Tapping the set label cycles through the kinds, the way most loggers do it. */
 const KIND_ORDER: SetKind[] = ["working", "warmup", "drop", "failure"];

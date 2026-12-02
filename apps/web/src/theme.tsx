@@ -88,7 +88,7 @@ function storageKey(): string {
 }
 
 /** Reads the stored theme. The old light/dark choices map to their nearest theme. */
-export function readChoice(): ThemeChoice {
+function readChoice(): ThemeChoice {
   const stored = window.localStorage.getItem(storageKey());
   if (stored === "light") return "chalk";
   if (stored === "dark") return "bronze";
