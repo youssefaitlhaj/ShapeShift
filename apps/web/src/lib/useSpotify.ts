@@ -42,11 +42,13 @@ export function useSpotify(watch: boolean) {
   // Ask once on open, and again whenever this tab connects or disconnects.
   useEffect(() => {
     if (!available) return;
+    // shortcut: drops the device-only login the first Spotify version kept; remove after March 2027.
+    window.localStorage.removeItem(`shapeshift.spotify.${userId}`);
     const check = () => void token().catch(() => setError(UNREACHABLE));
     check();
     window.addEventListener(SPOTIFY_CHANGED, check);
     return () => window.removeEventListener(SPOTIFY_CHANGED, check);
-  }, [available, token]);
+  }, [available, token, userId]);
 
   const call = useCallback(
     async (method: string, path: string): Promise<Response | null> => {

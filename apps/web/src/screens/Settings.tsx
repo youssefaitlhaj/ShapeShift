@@ -104,7 +104,7 @@ export function Settings() {
           <p className="eyebrow" style={{ margin: 0 }}>
             Appearance
           </p>
-          <p className="chart-note">Stored on this device, not on your account.</p>
+          <p className="chart-note">Saved to your account, so every device you sign in on uses it.</p>
         </div>
         <div className="theme-choices">
           {THEMES.map((theme) => (
