@@ -3809,3 +3809,43 @@ body {
   min-width: 36px;
   justify-content: center;
 }
+
+/* ---- Demo ----------------------------------------------------------------- */
+/*
+ * Across the top of every demo screen. Brand-tinted rather than a warning
+ * colour: the demo is an invitation, not an error.
+ */
+.demo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
+  padding: 8px 16px;
+  background: var(--brand-soft);
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.demo-banner-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.demo-banner .btn {
+  padding: 5px 10px;
+  font-size: 11px;
+}
+
+.demo-entry {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--rule);
+  text-align: center;
+}

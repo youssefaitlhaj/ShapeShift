@@ -1,5 +1,6 @@
 import { Spinner } from "./Spinner.js";
 import { useSync } from "../sync.js";
+import { isDemo } from "../demo/mode.js";
 
 /**
  * A one-line account of whether this device and the server agree.
@@ -10,6 +11,9 @@ import { useSync } from "../sync.js";
  */
 export function SyncStatus() {
   const { state, online, pending, sync, error } = useSync();
+
+  // The demo has nothing to sync with; "Synced" would claim otherwise.
+  if (isDemo()) return null;
 
   if (!online || state === "offline") {
     // A button, not a caption: the app retries by itself, but someone who knows

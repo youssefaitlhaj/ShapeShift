@@ -6,6 +6,7 @@ import { PasswordInput } from "../components/PasswordInput.js";
 import { Select } from "../components/Select.js";
 import { todayIso } from "../lib/format.js";
 import { checkBirthDate } from "../lib/birthDate.js";
+import { enterDemo } from "../demo/mode.js";
 
 const MIN_PASSWORD = 12;
 
@@ -22,7 +23,10 @@ const MIN_PASSWORD = 12;
  */
 export function SignIn() {
   const { signIn, register } = useAuth();
-  const [mode, setMode] = useState<"signin" | "register">("signin");
+  // "Create an account" in the demo lands here with ?register.
+  const [mode, setMode] = useState<"signin" | "register">(() =>
+    new URLSearchParams(window.location.search).has("register") ? "register" : "signin",
+  );
 
   const [email, setEmail] = useState("");
   const [identifier, setIdentifier] = useState("");
@@ -243,6 +247,21 @@ export function SignIn() {
           }}
         >
           {registering ? "I already have an account" : "Create an account"}
+        </button>
+      </div>
+
+      <div className="demo-entry">
+        <p className="hint">Just looking? Explore the app on sample data — no account needed.</p>
+        <button
+          className="btn"
+          data-variant="quiet"
+          type="button"
+          onClick={() => {
+            enterDemo();
+            window.location.assign("/");
+          }}
+        >
+          Try the demo
         </button>
       </div>
     </form>

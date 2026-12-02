@@ -13,36 +13,10 @@ import { SyncConflictDialog } from "./components/SyncConflictDialog.js";
 import { UpdatePrompt } from "./components/UpdatePrompt.js";
 import { PullToSync } from "./components/PullToSync.js";
 import { ThemeProvider } from "./theme.js";
+import { Booting } from "./components/Booting.js";
+import { DemoRoot } from "./demo/DemoRoot.js";
+import { consumeDemoPath, isDemo } from "./demo/mode.js";
 import "./styles.css";
-
-/**
- * What the app shows before it knows anything.
- *
- * The bare word "Loading" on an empty page reads as a site that has failed, not
- * one that is working. Showing the masthead means the brand is on screen within
- * the first paint even when the network is still out, so the wait looks like
- * the app starting rather than a black screen.
- */
-function Booting() {
-  return (
-    <>
-      <div className="shell">
-        <header className="masthead">
-          <div className="masthead-left">
-            <img className="logo" src="/logo.png" alt="" />
-            <h1 className="wordmark">
-              Shape<span>shift</span>
-            </h1>
-          </div>
-        </header>
-      </div>
-      <div className="tape" />
-      <main className="shell">
-        <p className="empty">Loading…</p>
-      </main>
-    </>
-  );
-}
 
 /**
  * Decides between the sign-in screen and the app.
@@ -172,13 +146,27 @@ function SignedIn({ reloadKey, userId }: { reloadKey: number; userId: string }) 
 const container = document.getElementById("root");
 if (container === null) throw new Error("Missing #root element");
 
+/*
+ * The demo is decided here, before anything mounts. AuthProvider asks the
+ * server who we are the moment it mounts, and the demo must never reach the
+ * server -- so in the demo it is never mounted at all.
+ */
+consumeDemoPath();
+
 createRoot(container).render(
   <StrictMode>
     <ThemeProvider>
-      <AuthProvider>
-        <UpdatePrompt />
-        <Root />
-      </AuthProvider>
+      {isDemo() ? (
+        <>
+          <UpdatePrompt />
+          <DemoRoot />
+        </>
+      ) : (
+        <AuthProvider>
+          <UpdatePrompt />
+          <Root />
+        </AuthProvider>
+      )}
     </ThemeProvider>
   </StrictMode>,
 );

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth.js";
 import { useData } from "../data.js";
 import { usePopover } from "./usePopover.js";
+import { isDemo } from "../demo/mode.js";
 
 /** Initials, as the fallback when no picture has been uploaded. */
 function initials(first: string | null, last: string | null, email: string): string {
@@ -53,8 +54,10 @@ export function AccountMenu() {
 
   if (user === null) return null;
 
-  const displayName =
-    user.firstName !== null && user.firstName !== ""
+  const demo = isDemo();
+  const displayName = demo
+    ? "Demo account"
+    : user.firstName !== null && user.firstName !== ""
       ? `${user.firstName} ${user.lastName ?? ""}`.trim()
       : (user.username ?? user.email);
 
@@ -77,7 +80,7 @@ export function AccountMenu() {
             <Avatar size={40} />
             <span>
               <span className="account-name">{displayName}</span>
-              <span className="account-sub">{user.email}</span>
+              <span className="account-sub">{demo ? "Sample data" : user.email}</span>
             </span>
           </div>
 
@@ -102,7 +105,8 @@ export function AccountMenu() {
               void signOut();
             }}
           >
-            Log out
+            {/* In the demo, signOut leaves the demo. */}
+            {demo ? "Leave demo" : "Log out"}
           </button>
         </div>
       )}
