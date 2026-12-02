@@ -84,6 +84,12 @@ export function addSet(workout: Workout, exerciseIndex: number, newId: () => str
   return withExercise(workout, exerciseIndex, (e) => ({ ...e, sets: [...e.sets, nextSet(e, newId)] }));
 }
 
+/** Which sets go past the plan's count. Warm-ups never do; with no plan, none do. */
+export function extraSets(exercise: WorkoutExercise, planned: number | undefined): boolean[] {
+  let working = 0;
+  return exercise.sets.map((s) => s.kind !== "warmup" && ++working > (planned ?? Infinity));
+}
+
 /**
  * What the weight and rep steppers start at for a set. The load comes from the
  * set just done today, else the set's own pre-fill, else last time; the reps

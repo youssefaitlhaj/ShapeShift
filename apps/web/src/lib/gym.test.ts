@@ -3,6 +3,7 @@ import type { Workout, WorkoutExercise } from "../storage/types.js";
 import {
   activeSeconds,
   addSet,
+  extraSets,
   focusIndex,
   logSet,
   nextSetIndex,
@@ -132,6 +133,14 @@ describe("extra sets", () => {
     expect(w.exercises[0]!.sets).toHaveLength(5);
     expect(nextSetIndex(w.exercises[0]!)).toBe(3);
     expect(w.exercises[0]!.sets[3]!.weightKg).toBe(60);
+  });
+
+  it("marks the sets past the plan's count, leaving warm-ups out", () => {
+    let e = exercise("A", 3);
+    e = { ...e, sets: [{ id: "w", kind: "warmup", done: true }, ...e.sets] };
+    e = addSet(workout(e), 0, newId).exercises[0]!;
+    expect(extraSets(e, 3)).toEqual([false, false, false, false, true]);
+    expect(extraSets(e, undefined)).toEqual([false, false, false, false, false]);
   });
 
   it("stops only at the server's limit", () => {

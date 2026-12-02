@@ -12,6 +12,7 @@ import { fmtLoad, massIn, massLabel, massOut, round } from "../lib/format.js";
 import {
   activeSeconds,
   addSet,
+  extraSets,
   focusIndex,
   logSet,
   nextSetIndex,
@@ -26,6 +27,7 @@ import {
   lastPerformance,
   loadIncrementKg,
   repTarget,
+  sameExercise,
   workoutSets,
   workoutVolume,
 } from "../lib/training.js";
@@ -75,12 +77,15 @@ export function GymMode({ profile, draft }: { profile: ReadyProfile; draft: Work
   const [duration, setDuration] = useState<number | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
-  // The page behind stays put while gym mode covers it.
+  // The page behind stays put, and out of reach of Tab and screen readers, while gym mode covers it.
   useEffect(() => {
     const previous = document.body.style.overflow;
+    const root = document.getElementById("root");
     document.body.style.overflow = "hidden";
+    if (root !== null) root.inert = true;
     return () => {
       document.body.style.overflow = previous;
+      if (root !== null) root.inert = false;
     };
   }, []);
 
@@ -215,7 +220,8 @@ export function GymMode({ profile, draft }: { profile: ReadyProfile; draft: Work
     setWeight(Math.min(massOut(MAX_LOAD_KG, units), Math.max(0, round((shownWeight ?? 0) + by, 2))));
   const nudgeReps = (by: number) => setReps(Math.min(999, Math.max(0, (values.reps ?? 0) + by)));
 
-  const working = exercise?.sets.filter((s) => s.kind !== "warmup").length ?? 0;
+  const planExercise = exercise === undefined ? undefined : plan?.exercises.find((e) => sameExercise(e.name, exercise.name));
+  const extra = exercise === undefined ? [] : extraSets(exercise, planExercise?.sets);
   const target = exercise === undefined ? undefined : repTarget(exercise);
   const lastLine =
     last === undefined
@@ -337,13 +343,13 @@ export function GymMode({ profile, draft }: { profile: ReadyProfile; draft: Work
           <div className="gym-ex-head">
             <p className="gym-eyebrow">
               {si === -1 ? `All ${exercise.sets.length} sets done` : `Set ${si + 1} of ${exercise.sets.length}`}
-              {si >= working && si !== -1 ? " · extra" : ""}
+              {extra[si] === true ? " · extra" : ""}
             </p>
             <h2 className="gym-name-big">
               {exercise.name}{" "}
               <NotesButton
                 title={exercise.name}
-                notes={plan?.exercises.find((e) => e.name.trim().toLowerCase() === exercise.name.trim().toLowerCase())?.notes}
+                notes={planExercise?.notes}
               />
             </h2>
             <p className="gym-meta">
@@ -363,7 +369,7 @@ export function GymMode({ profile, draft }: { profile: ReadyProfile; draft: Work
                   className="gym-pip"
                   data-done={s.done || undefined}
                   data-current={i === si || undefined}
-                  data-extra={i >= working || undefined}
+                  data-extra={extra[i] || undefined}
                 />
               ))}
             </div>
