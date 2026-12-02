@@ -13,7 +13,8 @@ const NOTE = "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-
 /** Spotify in gym mode: the song, play/pause and skip, or the button to connect. */
 export function MusicBar({ returnTo }: { returnTo: string }) {
   const music = useSpotify(true);
-  if (!music.available) return null;
+  // Hidden until the server says whether Spotify is connected, so it doesn't flash "Connect".
+  if (!music.available || music.connected === null) return null;
 
   if (!music.connected) {
     return (

@@ -133,6 +133,7 @@ export function ProfileScreen() {
         ...(avatar === undefined ? {} : { avatar }),
         // Dropped when the profile is a man's, so a stale stage can't linger.
         ...(sex === "female" && femaleStage !== "" ? { femaleStage } : {}),
+        ...(profile?.theme === undefined ? {} : { theme: profile.theme }),
       });
 
       if (activePhase !== null) {

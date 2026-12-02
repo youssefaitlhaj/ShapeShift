@@ -231,7 +231,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // A half-built meal must not be waiting for whoever signs in next on this tab.
     clearMealDrafts();
     // Nor this account's Spotify.
-    if (user !== null) forgetSpotify(user.id);
+    if (user !== null) forgetSpotify();
     setUser(null);
     rememberSession(false);
     cacheUser(null);

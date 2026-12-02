@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth.js";
 import { isDemo } from "../demo/mode.js";
-import { type NowPlaying, SPOTIFY_CHANGED, accessToken, beginSpotifyLogin, forgetSpotify, parsePlayer, readTokens } from "./spotify.js";
+import {
+  type NowPlaying,
+  SPOTIFY_CHANGED,
+  accessToken,
+  beginSpotifyLogin,
+  disconnectSpotify,
+  parsePlayer,
+} from "./spotify.js";
 
 const API = "https://api.spotify.com/v1";
+const UNREACHABLE = "Spotify can't be reached. Check your connection.";
 
 /** What a failed player call means, in words someone can act on. */
 function explain(status: number): string {
@@ -13,31 +21,40 @@ function explain(status: number): string {
 }
 
 /**
- * The connection and the player, for one screen. Polls while `watch` is on:
- * Spotify has no push for web apps, and the song changes on its own.
+ * The connection and the player, for one screen. `connected` is null until
+ * the server has said. Polls the player while `watch` is on: Spotify has no
+ * push for web apps, and the song changes on its own.
  */
 export function useSpotify(watch: boolean) {
   const { user } = useAuth();
   const userId = user?.id ?? "anonymous";
   const available = !isDemo() && user !== null;
-  const [connected, setConnected] = useState(() => readTokens(userId) !== null);
+  const [connected, setConnected] = useState<boolean | null>(null);
   const [now, setNow] = useState<NowPlaying | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const sync = () => setConnected(readTokens(userId) !== null);
-    sync();
-    window.addEventListener(SPOTIFY_CHANGED, sync);
-    return () => window.removeEventListener(SPOTIFY_CHANGED, sync);
+  const token = useCallback(async (): Promise<string | null> => {
+    const value = await accessToken(userId);
+    setConnected(value !== null);
+    return value;
   }, [userId]);
+
+  // Ask once on open, and again whenever this tab connects or disconnects.
+  useEffect(() => {
+    if (!available) return;
+    const check = () => void token().catch(() => setError(UNREACHABLE));
+    check();
+    window.addEventListener(SPOTIFY_CHANGED, check);
+    return () => window.removeEventListener(SPOTIFY_CHANGED, check);
+  }, [available, token]);
 
   const call = useCallback(
     async (method: string, path: string): Promise<Response | null> => {
-      const token = await accessToken(userId);
-      if (token === null) return null;
-      return fetch(`${API}${path}`, { method, headers: { Authorization: `Bearer ${token}` } });
+      const value = await token();
+      if (value === null) return null;
+      return fetch(`${API}${path}`, { method, headers: { Authorization: `Bearer ${value}` } });
     },
-    [userId],
+    [token],
   );
 
   const refresh = useCallback(async () => {
@@ -48,12 +65,12 @@ export function useSpotify(watch: boolean) {
       else if (response.ok) setNow(parsePlayer(await response.json()));
       else setError(explain(response.status));
     } catch {
-      setError("Spotify can't be reached. Check your connection.");
+      setError(UNREACHABLE);
     }
   }, [call]);
 
   useEffect(() => {
-    if (!watch || !connected || !available) return;
+    if (!watch || connected !== true || !available) return;
     void refresh();
     const timer = window.setInterval(() => void refresh(), 5000);
     return () => window.clearInterval(timer);
@@ -67,7 +84,7 @@ export function useSpotify(watch: boolean) {
         const response = await call(method, path);
         if (response !== null && !response.ok) setError(explain(response.status));
       } catch {
-        setError("Spotify can't be reached. Check your connection.");
+        setError(UNREACHABLE);
       }
       // Spotify takes a moment to report the change.
       window.setTimeout(() => void refresh(), 600);
@@ -77,13 +94,15 @@ export function useSpotify(watch: boolean) {
 
   return {
     available,
-    connected: available && connected,
+    connected: available ? connected : false,
     now,
     error,
     connect: (returnTo: string) => void beginSpotifyLogin(userId, returnTo),
     disconnect: () => {
-      forgetSpotify(userId);
-      setNow(null);
+      setError(null);
+      disconnectSpotify()
+        .then(() => setNow(null))
+        .catch(() => setError(UNREACHABLE));
     },
     toggle: () =>
       now?.playing === true

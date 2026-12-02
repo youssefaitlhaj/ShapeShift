@@ -1,4 +1,5 @@
 import { type ReactNode, Suspense, lazy, useEffect } from "react";
+import { useTheme } from "./theme.js";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AccountMenu } from "./components/AccountMenu.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
@@ -110,6 +111,13 @@ export function App() {
   // remounts it clean, so one bad screen never traps you on the error state.
   const { pathname } = useLocation();
   const quick = useQuickLog();
+  const { setChoice } = useTheme();
+
+  // A theme picked on another device arrives with the profile.
+  const syncedTheme = profile?.theme;
+  useEffect(() => {
+    if (syncedTheme !== undefined) setChoice(syncedTheme);
+  }, [syncedTheme, setChoice]);
 
   /*
    * Fetch the chart chunk once the browser is otherwise idle. Splitting it out

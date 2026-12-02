@@ -1,57 +1,50 @@
+import { ApiError, request } from "../api.js";
+
 /*
  * Spotify, as a remote for what you are already playing: the song, play/pause
- * and skip. Sign-in is Spotify's PKCE flow, which runs entirely in the browser
- * -- no client secret exists anywhere, and the password is only ever typed on
- * Spotify's own page.
+ * and skip. Sign-in is Spotify's PKCE flow -- no client secret exists anywhere,
+ * and the password is only ever typed on Spotify's own page.
+ *
+ * The connection belongs to the account, not the device: the server keeps it
+ * and hands each device a short-lived access token (see apps/api/src/spotify.ts),
+ * so connecting once works everywhere you are signed in.
  *
  * shortcut: the app is in Spotify's development mode, which allows 5 accounts,
  * each added by hand in the Spotify dashboard; going wider needs Spotify's
  * extended access, which they only grant to registered businesses.
  */
 
-/** Public by design: it names the app to Spotify and grants nothing on its own. */
+/** Public by design. Must match SPOTIFY_CLIENT_ID in apps/api/src/spotify.ts. */
 export const SPOTIFY_CLIENT_ID = "9adf6233a2c34935a06a494b1d0c23cd";
 const SCOPES = "user-read-playback-state user-modify-playback-state";
 const ACCOUNTS = "https://accounts.spotify.com";
 /** The sign-in in flight: survives the trip to Spotify and back, in this tab only. */
 const PENDING = "shapeshift.spotify.pending";
 
-interface Tokens {
-  access: string;
-  refresh: string;
-  /** Epoch ms the access token stops working. */
+/** Same-tab notice that the connection changed. */
+export const SPOTIFY_CHANGED = "shapeshift:spotify";
+
+interface AccessToken {
+  accessToken: string;
+  /** Epoch ms. */
   expiresAt: number;
 }
 
-/** Per account, so one person's Spotify never plays for another on a shared browser. */
-export function spotifyKey(userId: string): string {
-  return `shapeshift.spotify.${userId}`;
+/** This tab's access token. Memory only: the server is the source of truth. */
+let cached: (AccessToken & { userId: string }) | null = null;
+let fetching: Promise<string | null> | null = null;
+
+function changed(): void {
+  window.dispatchEvent(new Event(SPOTIFY_CHANGED));
+}
+
+/** Drops this tab's copy, for sign-out. The account stays connected. */
+export function forgetSpotify(): void {
+  cached = null;
 }
 
 function redirectUri(): string {
   return `${window.location.origin}/spotify`;
-}
-
-export function readTokens(userId: string): Tokens | null {
-  try {
-    const raw = window.localStorage.getItem(spotifyKey(userId));
-    return raw === null ? null : (JSON.parse(raw) as Tokens);
-  } catch {
-    return null;
-  }
-}
-
-/** Same-tab notice that the connection changed. */
-export const SPOTIFY_CHANGED = "shapeshift:spotify";
-
-function writeTokens(userId: string, tokens: Tokens | null): void {
-  if (tokens === null) window.localStorage.removeItem(spotifyKey(userId));
-  else window.localStorage.setItem(spotifyKey(userId), JSON.stringify(tokens));
-  window.dispatchEvent(new Event(SPOTIFY_CHANGED));
-}
-
-export function forgetSpotify(userId: string): void {
-  writeTokens(userId, null);
 }
 
 function base64url(bytes: Uint8Array): string {
@@ -85,73 +78,61 @@ export async function beginSpotifyLogin(userId: string, returnTo: string): Promi
   window.location.assign(`${ACCOUNTS}/authorize?${params}`);
 }
 
-async function requestTokens(body: Record<string, string>, previousRefresh?: string): Promise<Tokens> {
-  const response = await fetch(`${ACCOUNTS}/api/token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: SPOTIFY_CLIENT_ID, ...body }),
-  });
-  if (!response.ok) throw new Error(`Spotify refused the sign-in (${response.status}).`);
-  const json = (await response.json()) as { access_token: string; refresh_token?: string; expires_in: number };
-  const refresh = json.refresh_token ?? previousRefresh;
-  if (refresh === undefined) throw new Error("Spotify sent no refresh token.");
-  return { access: json.access_token, refresh, expiresAt: Date.now() + json.expires_in * 1000 };
-}
-
 /**
  * Completes the sign-in on the way back from Spotify and returns where to go
- * next. The state must match the one sent, or the code is not ours to use.
+ * next. The state must match the one sent, and the same account must still be
+ * signed in, or the code is not ours to use.
  */
 export async function finishSpotifyLogin(userId: string, params: URLSearchParams): Promise<string> {
   const raw = window.sessionStorage.getItem(PENDING);
   window.sessionStorage.removeItem(PENDING);
   const pending =
     raw === null ? null : (JSON.parse(raw) as { userId?: string; verifier: string; state: string; returnTo: string });
-  // Also refuses a sign-in started by someone who has since signed out of this tab.
   if (pending === null || params.get("state") !== pending.state || pending.userId !== userId) {
     throw new Error("This Spotify sign-in didn't start here. Try connecting again.");
   }
   if (params.get("error") !== null) throw new Error("Spotify access wasn't allowed.");
   const code = params.get("code");
   if (code === null) throw new Error("Spotify sent no sign-in code.");
-  writeTokens(
-    userId,
-    await requestTokens({
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: redirectUri(),
-      code_verifier: pending.verifier,
-    }),
-  );
+  const token = await request<AccessToken>("/spotify/connect", {
+    method: "POST",
+    body: JSON.stringify({ code, verifier: pending.verifier, redirectUri: redirectUri() }),
+  });
+  cached = { ...token, userId };
+  changed();
   return pending.returnTo;
 }
 
-/** A working access token, refreshed when it is within a minute of expiring. */
+/**
+ * A working access token, or null when the account has no Spotify connected.
+ * Asks the server only when this tab's copy is missing or about to expire.
+ */
 export async function accessToken(userId: string, now = Date.now()): Promise<string | null> {
-  const tokens = readTokens(userId);
-  if (tokens === null) return null;
-  if (tokens.expiresAt - 60_000 > now) return tokens.access;
-  // One refresh at a time: Spotify may replace the refresh token, so a second
-  // request with the old one would fail and sign the user out.
-  let pending = refreshing.get(userId);
-  if (pending === undefined) {
-    pending = requestTokens({ grant_type: "refresh_token", refresh_token: tokens.refresh }, tokens.refresh)
-      .then((fresh) => {
-        writeTokens(userId, fresh);
-        return fresh.access;
-      })
-      .catch(() => {
-        // Access revoked in Spotify, or the refresh token expired: start over.
-        writeTokens(userId, null);
+  if (cached?.userId === userId && cached.expiresAt - 60_000 > now) return cached.accessToken;
+  fetching ??= request<AccessToken>("/spotify/token")
+    .then((token) => {
+      cached = { ...token, userId };
+      return token.accessToken;
+    })
+    .catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 404) {
+        cached = null;
         return null;
-      })
-      .finally(() => refreshing.delete(userId));
-    refreshing.set(userId, pending);
-  }
-  return pending;
+      }
+      throw error;
+    })
+    .finally(() => {
+      fetching = null;
+    });
+  return fetching;
 }
 
-const refreshing = new Map<string, Promise<string | null>>();
+/** Disconnects the account, on every device. */
+export async function disconnectSpotify(): Promise<void> {
+  await request("/spotify", { method: "DELETE" });
+  cached = null;
+  changed();
+}
 
 export interface NowPlaying {
   title: string;
@@ -161,7 +142,10 @@ export interface NowPlaying {
 
 /** Spotify's player state, down to what the bar shows. Null when nothing is loaded. */
 export function parsePlayer(json: unknown): NowPlaying | null {
-  const state = json as { is_playing?: boolean; item?: { name?: string; artists?: Array<{ name: string }>; show?: { name: string } } | null };
+  const state = json as {
+    is_playing?: boolean;
+    item?: { name?: string; artists?: Array<{ name: string }>; show?: { name: string } } | null;
+  };
   if (state?.item?.name === undefined) return null;
   return {
     title: state.item.name,
@@ -169,4 +153,3 @@ export function parsePlayer(json: unknown): NowPlaying | null {
     playing: state.is_playing === true,
   };
 }
-

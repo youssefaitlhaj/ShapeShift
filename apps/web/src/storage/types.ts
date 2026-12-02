@@ -1,4 +1,5 @@
 import type { ActivityLevel, FemaleStage, Goal, Nutrients, Sex, UnitSystem } from "@shapeshift/core";
+import type { ThemeChoice } from "../theme.js";
 
 /**
  * The body. One record, shared by every phase.
@@ -25,6 +26,8 @@ export interface Profile {
    * for either.
    */
   femaleStage?: FemaleStage;
+  /** Follows the account to every device. Absent: whatever this device last used. */
+  theme?: ThemeChoice;
 }
 
 /**

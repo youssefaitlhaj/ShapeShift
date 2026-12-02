@@ -29,19 +29,20 @@ model User {
   passwordHash String
   createdAt    DateTime @default(now())
 
-  profile       Profile?
-  phases        Phase[]
-  entries       Entry[]
-  sessions      Session[]
-  plans         TrainingPlan[]
-  workouts      Workout[]
-  meals         Meal[]
-  savedMeals    SavedMeal[]
-  favoriteFoods FavoriteFood[]
-  mealPhotos    MealPhoto[]
-  drinks        Drink[]
-  drinkLogs     DrinkLog[]
-  supplements   Supplement[]
+  profile        Profile?
+  spotifyLink    SpotifyLink?
+  phases         Phase[]
+  entries        Entry[]
+  sessions       Session[]
+  plans          TrainingPlan[]
+  workouts       Workout[]
+  meals          Meal[]
+  savedMeals     SavedMeal[]
+  favoriteFoods  FavoriteFood[]
+  mealPhotos     MealPhoto[]
+  drinks         Drink[]
+  drinkLogs      DrinkLog[]
+  supplements    Supplement[]
   supplementLogs SupplementLog[]
 }
 
@@ -79,6 +80,8 @@ model Profile {
   /// Women only, and optional: it sets the iron reference and pauses calorie
   /// targets in pregnancy and breastfeeding.
   femaleStage String?
+  /// The app theme (iron, volt, bronze, turf, chalk, track). Null: the device's own.
+  theme       String?
 
   /// Sync metadata. There is no tombstone: a profile is created with the account
   /// and never deleted on its own.
@@ -276,7 +279,7 @@ model MealPhoto {
 
 /// A drink kept to log again: "my protein shake", "oat flat white".
 model Drink {
-  id                 String @id @default(uuid())
+  id                 String  @id @default(uuid())
   userId             String
   name               String
   brand              String?
@@ -363,4 +366,17 @@ model SupplementLog {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// A user's Spotify connection. Kept here and never sent to devices: Spotify may
+/// replace the refresh token on every refresh, so it can only live in one place,
+/// and each device asks the server for a short-lived access token instead.
+model SpotifyLink {
+  userId       String   @id
+  refreshToken String
+  accessToken  String
+  expiresAt    DateTime
+  updatedAt    DateTime @default(now()) @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

@@ -12,7 +12,7 @@ const MIN_PASSWORD = 12;
  * Preferences, as opposed to facts about your body.
  *
  * Units live on the profile because they change what the app shows everywhere;
- * theme is a per-device choice and stays in this browser.
+ * the theme is saved there too, so it follows you to every device.
  */
 export function Settings() {
   const { profile, saveProfile } = useData();
@@ -113,7 +113,10 @@ export function Settings() {
               type="button"
               className="theme-choice"
               aria-pressed={choice === theme.id}
-              onClick={() => setChoice(theme.id)}
+              onClick={() => {
+                setChoice(theme.id);
+                if (profile !== null) void saveProfile({ ...profile, theme: theme.id }).catch(() => undefined);
+              }}
             >
               <span className="theme-swatch" style={{ background: theme.ground }} aria-hidden="true">
                 <span style={{ background: theme.accent }} />
@@ -135,10 +138,12 @@ export function Settings() {
             </p>
             <p className="chart-note">
               See the song and play, pause or skip Spotify from gym mode. Needs Spotify Premium. You sign in on
-              Spotify's own page; the connection is kept on this device.
+              Spotify's own page; once connected, every device you sign in on can use it.
             </p>
           </div>
-          {music.connected ? (
+          {music.connected === null ? (
+            <p className="chart-note">{music.error ?? "Checking…"}</p>
+          ) : music.connected ? (
             <div className="row">
               <span>Spotify is connected.</span>
               <button className="btn" data-variant="quiet" type="button" onClick={music.disconnect}>

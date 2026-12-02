@@ -94,6 +94,9 @@ const isoDate = z
 
 const femaleStages = ["menstruating", "menopause", "not-menstruating", "pregnant", "breastfeeding"] as const;
 
+/** Must match THEMES in apps/web/src/theme.tsx. */
+const themes = ["iron", "volt", "bronze", "turf", "chalk", "track"] as const;
+
 export const profileSchema = z.object({
   sex: z.enum(["male", "female"]),
   birthDate: birthDateSchema,
@@ -111,6 +114,15 @@ export const profileSchema = z.object({
     .regex(/^data:image\/(png|jpeg|webp);base64,/, "Unsupported image format.")
     .optional(),
   femaleStage: z.enum(femaleStages).optional(),
+  theme: z.enum(themes).optional(),
+});
+
+/** The end of Spotify's sign-in, handed over by the browser that did it. */
+export const spotifyConnectSchema = z.object({
+  code: z.string().min(1).max(2000),
+  // RFC 7636 bounds a PKCE verifier at 43-128 characters.
+  verifier: z.string().min(43).max(128),
+  redirectUri: z.string().url().max(300),
 });
 
 export const phaseSchema = z.object({

@@ -32,7 +32,9 @@ import {
   profileSchema,
   registerSchema,
   savedMealSchema,
+  spotifyConnectSchema,
 } from "./schemas.ts";
+import { SpotifyRefused, connectSpotify, spotifyAccessToken } from "./spotify.ts";
 import { UpstreamError, isBarcode, productByBarcode, searchProducts, searchSupplements, supplementByBarcode } from "./openFoodFacts.ts";
 
 const IS_PROD = process.env["NODE_ENV"] === "production";
@@ -304,6 +306,7 @@ app.get("/profile", async (request, reply) => {
       unitSystem: true,
       avatar: true,
       femaleStage: true,
+      theme: true,
     },
   });
   return profile;
@@ -319,6 +322,46 @@ app.put("/profile", async (request, reply) => {
     update: profileData(data),
   });
   return data;
+});
+
+// ---- Spotify ---------------------------------------------------------------
+//
+// The refresh token never leaves the server; devices get short-lived access
+// tokens and call Spotify's player API with them directly.
+
+const spotifyLimit = { rateLimit: { max: 20, timeWindow: "1 minute" } };
+
+app.post("/spotify/connect", { config: spotifyLimit }, async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const sign = spotifyConnectSchema.parse(request.body);
+  try {
+    return await connectSpotify(prisma, fetch, userId, sign);
+  } catch (error) {
+    if (error instanceof SpotifyRefused) return reply.code(400).send({ error: "Spotify refused the sign-in. Try connecting again." });
+    throw error;
+  }
+});
+
+app.get("/spotify/token", { config: spotifyLimit }, async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  void reply.header("Cache-Control", "no-store");
+  try {
+    const token = await spotifyAccessToken(prisma, fetch, userId);
+    if (token === null) return reply.code(404).send({ error: "Spotify isn't connected." });
+    return token;
+  } catch (error) {
+    if (error instanceof SpotifyRefused) return reply.code(502).send({ error: "Spotify didn't respond. Try again in a moment." });
+    throw error;
+  }
+});
+
+app.delete("/spotify", async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  await prisma.spotifyLink.deleteMany({ where: { userId } });
+  return { ok: true };
 });
 
 // ---- Phases ----------------------------------------------------------------
@@ -1025,7 +1068,7 @@ async function snapshot(userId: string) {
   const [profile, phases, entries, plans, workouts, meals, savedMeals, favoriteFoods, drinks, drinkLogs, supplements, supplementLogs] = await Promise.all([
     prisma.profile.findUnique({
       where: { userId },
-      select: { sex: true, birthDate: true, heightCm: true, unitSystem: true, avatar: true, femaleStage: true, updatedAt: true },
+      select: { sex: true, birthDate: true, heightCm: true, unitSystem: true, avatar: true, femaleStage: true, theme: true, updatedAt: true },
     }),
     prisma.phase.findMany({ where: { userId }, orderBy: { startedAt: "asc" }, select: syncPhaseFields }),
     prisma.entry.findMany({ where: { userId }, orderBy: { recordedAt: "asc" }, select: syncEntryFields }),
