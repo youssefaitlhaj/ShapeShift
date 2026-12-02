@@ -26,15 +26,24 @@ describe("PKCE", () => {
   it("rejects a callback whose state isn't the one sent, without spending the code", async () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
-    sessionStorage.setItem("shapeshift.spotify.pending", JSON.stringify({ verifier: "v", state: "ours", returnTo: "/" }));
+    sessionStorage.setItem("shapeshift.spotify.pending", JSON.stringify({ userId: "u1", verifier: "v", state: "ours", returnTo: "/" }));
     await expect(finishSpotifyLogin("u1", new URLSearchParams({ code: "c", state: "theirs" }))).rejects.toThrow();
     expect(fetch).not.toHaveBeenCalled();
     expect(localStorage.getItem(spotifyKey("u1"))).toBeNull();
   });
 
+  it("rejects a callback for a sign-in another account started in this tab", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    sessionStorage.setItem("shapeshift.spotify.pending", JSON.stringify({ userId: "u1", verifier: "v", state: "s", returnTo: "/" }));
+    await expect(finishSpotifyLogin("u2", new URLSearchParams({ code: "c", state: "s" }))).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(localStorage.getItem(spotifyKey("u2"))).toBeNull();
+  });
+
   it("stores the tokens and returns to where the sign-in began", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => tokenResponse("a1", "r1")));
-    sessionStorage.setItem("shapeshift.spotify.pending", JSON.stringify({ verifier: "v", state: "s", returnTo: "/training/workout" }));
+    sessionStorage.setItem("shapeshift.spotify.pending", JSON.stringify({ userId: "u1", verifier: "v", state: "s", returnTo: "/training/workout" }));
     expect(await finishSpotifyLogin("u1", new URLSearchParams({ code: "c", state: "s" }))).toBe("/training/workout");
     expect(await accessToken("u1")).toBe("a1");
   });

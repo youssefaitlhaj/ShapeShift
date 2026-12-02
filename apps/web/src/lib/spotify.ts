@@ -69,10 +69,10 @@ function randomString(): string {
 }
 
 /** Sends the browser to Spotify's sign-in page. `returnTo` is where it lands afterwards. */
-export async function beginSpotifyLogin(returnTo: string): Promise<void> {
+export async function beginSpotifyLogin(userId: string, returnTo: string): Promise<void> {
   const verifier = randomString();
   const state = randomString();
-  window.sessionStorage.setItem(PENDING, JSON.stringify({ verifier, state, returnTo }));
+  window.sessionStorage.setItem(PENDING, JSON.stringify({ userId, verifier, state, returnTo }));
   const params = new URLSearchParams({
     client_id: SPOTIFY_CLIENT_ID,
     response_type: "code",
@@ -105,8 +105,10 @@ async function requestTokens(body: Record<string, string>, previousRefresh?: str
 export async function finishSpotifyLogin(userId: string, params: URLSearchParams): Promise<string> {
   const raw = window.sessionStorage.getItem(PENDING);
   window.sessionStorage.removeItem(PENDING);
-  const pending = raw === null ? null : (JSON.parse(raw) as { verifier: string; state: string; returnTo: string });
-  if (pending === null || params.get("state") !== pending.state) {
+  const pending =
+    raw === null ? null : (JSON.parse(raw) as { userId?: string; verifier: string; state: string; returnTo: string });
+  // Also refuses a sign-in started by someone who has since signed out of this tab.
+  if (pending === null || params.get("state") !== pending.state || pending.userId !== userId) {
     throw new Error("This Spotify sign-in didn't start here. Try connecting again.");
   }
   if (params.get("error") !== null) throw new Error("Spotify access wasn't allowed.");

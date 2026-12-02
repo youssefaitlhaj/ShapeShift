@@ -80,7 +80,7 @@ export function useSpotify(watch: boolean) {
     connected: available && connected,
     now,
     error,
-    connect: (returnTo: string) => void beginSpotifyLogin(returnTo),
+    connect: (returnTo: string) => void beginSpotifyLogin(userId, returnTo),
     disconnect: () => {
       forgetSpotify(userId);
       setNow(null);
