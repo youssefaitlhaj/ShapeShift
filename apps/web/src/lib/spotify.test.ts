@@ -75,6 +75,21 @@ describe("access token", () => {
     expect(await accessToken("u1")).toBeNull();
   });
 
+  it("never hands one account's request to the next account to sign in", async () => {
+    let answer!: (r: Response) => void;
+    const fetch = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)))
+      .mockImplementation(async () => json({ accessToken: "b1", expiresAt: Date.now() + 3600_000 }));
+    vi.stubGlobal("fetch", fetch);
+    const forA = accessToken("u1");
+    forgetSpotify(); // A signs out while A's request is still running
+    expect(await accessToken("u2")).toBe("b1");
+    answer(json({ accessToken: "a1", expiresAt: Date.now() + 3600_000 }));
+    expect(await forA).toBe("a1");
+    expect(await accessToken("u2")).toBe("b1");
+  });
+
   it("isn't reused for a different account", async () => {
     const fetch = vi.fn(async () => json({ accessToken: "a1", expiresAt: Date.now() + 3600_000 }));
     vi.stubGlobal("fetch", fetch);

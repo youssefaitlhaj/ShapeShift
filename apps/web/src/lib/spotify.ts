@@ -32,7 +32,8 @@ interface AccessToken {
 
 /** This tab's access token. Memory only: the server is the source of truth. */
 let cached: (AccessToken & { userId: string }) | null = null;
-let fetching: Promise<string | null> | null = null;
+/** Per account, so a request still running at sign-out never answers the next person. */
+const fetching = new Map<string, Promise<string | null>>();
 
 function changed(): void {
   window.dispatchEvent(new Event(SPOTIFY_CHANGED));
@@ -41,6 +42,7 @@ function changed(): void {
 /** Drops this tab's copy, for sign-out. The account stays connected. */
 export function forgetSpotify(): void {
   cached = null;
+  fetching.clear();
 }
 
 function redirectUri(): string {
@@ -109,22 +111,26 @@ export async function finishSpotifyLogin(userId: string, params: URLSearchParams
  */
 export async function accessToken(userId: string, now = Date.now()): Promise<string | null> {
   if (cached?.userId === userId && cached.expiresAt - 60_000 > now) return cached.accessToken;
-  fetching ??= request<AccessToken>("/spotify/token")
-    .then((token) => {
-      cached = { ...token, userId };
-      return token.accessToken;
-    })
-    .catch((error: unknown) => {
-      if (error instanceof ApiError && error.status === 404) {
-        cached = null;
-        return null;
-      }
-      throw error;
-    })
-    .finally(() => {
-      fetching = null;
-    });
-  return fetching;
+  let pending = fetching.get(userId);
+  if (pending === undefined) {
+    pending = request<AccessToken>("/spotify/token")
+      .then((token) => {
+        cached = { ...token, userId };
+        return token.accessToken;
+      })
+      .catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 404) {
+          if (cached?.userId === userId) cached = null;
+          return null;
+        }
+        throw error;
+      })
+      .finally(() => {
+        if (fetching.get(userId) === pending) fetching.delete(userId);
+      });
+    fetching.set(userId, pending);
+  }
+  return pending;
 }
 
 /** Disconnects the account, on every device. */
