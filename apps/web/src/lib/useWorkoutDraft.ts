@@ -20,6 +20,14 @@ export interface WorkoutDraft {
   restUntil?: string;
   /** Length of that rest in seconds, for the progress bar. */
   restTotal?: number;
+  /** ISO instant the workout was paused, while it is. Both clocks stand still. */
+  pausedAt?: string;
+  /** Milliseconds spent paused before the current pause, left out of the workout's time. */
+  pausedMs?: number;
+  /** Seconds of rest that were left when it was paused; picked up on resume. */
+  restLeft?: number;
+  /** The exercise gym mode is showing, so a reload opens on the same one. */
+  focus?: number;
 }
 
 function read(key: string): WorkoutDraft | null {

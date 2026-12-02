@@ -21,6 +21,7 @@ import {
   workoutSets,
   workoutVolume,
 } from "../lib/training.js";
+import { activeSeconds } from "../lib/gym.js";
 import { useStartWorkout } from "../lib/useStartWorkout.js";
 import { useNow, useWorkoutDraft } from "../lib/useWorkoutDraft.js";
 import type { ReadyProfile, TrainingPlan, Workout } from "../storage/types.js";
@@ -86,14 +87,14 @@ export function Training({ profile }: { profile: ReadyProfile }) {
         <section className="card live-banner">
           <div>
             <p className="eyebrow" style={{ margin: 0 }}>
-              Workout in progress
+              {draft.pausedAt !== undefined ? "Workout paused" : "Workout in progress"}
             </p>
             <p className="phase-name" style={{ margin: 0 }}>
-              {draft.workout.name} · {formatClock((now - Date.parse(draft.startedAt)) / 1000)}
+              {draft.workout.name} · {formatClock(activeSeconds(draft, now))}
             </p>
           </div>
           <Link className="btn" to="/training/workout">
-            Resume
+            Resume workout
           </Link>
         </section>
       )}

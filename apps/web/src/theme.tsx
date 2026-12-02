@@ -1,16 +1,25 @@
-import {
-  type ReactNode,
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { type ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { DEMO_THEME_KEY, isDemo } from "./demo/mode.js";
 
-export type ThemeChoice = "system" | "light" | "dark";
+/**
+ * The six themes. Four dark, two light; each is a ground and one accent.
+ *
+ * `ground` is the page colour, used for the browser's own chrome (the status
+ * bar on a phone) so it never shows a strip of the wrong colour.
+ */
+export const THEMES = [
+  { id: "iron", name: "Iron", mode: "dark", ground: "#121314", accent: "#ff6a1a", desc: "Charcoal and safety orange" },
+  { id: "volt", name: "Volt", mode: "dark", ground: "#0a0b0a", accent: "#c6ff2e", desc: "Black and electric lime" },
+  { id: "bronze", name: "Bronze", mode: "dark", ground: "#17181b", accent: "#c9b489", desc: "Graphite and plate metal" },
+  { id: "turf", name: "Turf", mode: "dark", ground: "#0e1913", accent: "#f4d03f", desc: "Field green and lane yellow" },
+  { id: "chalk", name: "Chalk", mode: "light", ground: "#f3f1ec", accent: "#d62d20", desc: "Chalk white and plate red" },
+  { id: "track", name: "Track", mode: "light", ground: "#f7f2ec", accent: "#b8441f", desc: "Warm paper and clay" },
+] as const;
+
+export type ThemeChoice = (typeof THEMES)[number]["id"];
 type Resolved = "light" | "dark";
+
+const DEFAULT_THEME: ThemeChoice = "iron";
 
 /**
  * Series colours, mirrored from styles.css.
@@ -78,36 +87,35 @@ function storageKey(): string {
   return isDemo() ? DEMO_THEME_KEY : "shapeshift.theme.v1";
 }
 
-function readChoice(): ThemeChoice {
+/** Reads the stored theme. The old light/dark choices map to their nearest theme. */
+export function readChoice(): ThemeChoice {
   const stored = window.localStorage.getItem(storageKey());
-  return stored === "light" || stored === "dark" ? stored : "system";
+  if (stored === "light") return "chalk";
+  if (stored === "dark") return "bronze";
+  return THEMES.find((t) => t.id === stored)?.id ?? DEFAULT_THEME;
+}
+
+function apply(choice: ThemeChoice): void {
+  document.documentElement.setAttribute("data-theme", choice);
+  const ground = THEMES.find((t) => t.id === choice)?.ground;
+  if (ground !== undefined) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", ground);
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [choice, setChoiceState] = useState<ThemeChoice>(readChoice);
-  const [systemDark, setSystemDark] = useState(
-    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
-  );
+  // Applied before the first render so the page never paints in the wrong theme.
+  const [choice, setChoiceState] = useState<ThemeChoice>(() => {
+    const initial = readChoice();
+    apply(initial);
+    return initial;
+  });
 
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
+  const resolved: Resolved = THEMES.find((t) => t.id === choice)?.mode ?? "dark";
 
-  const resolved: Resolved = choice === "system" ? (systemDark ? "dark" : "light") : choice;
-
-  useEffect(() => {
-    // "system" leaves the attribute off so the media query in CSS governs.
-    if (choice === "system") document.documentElement.removeAttribute("data-theme");
-    else document.documentElement.setAttribute("data-theme", choice);
-  }, [choice]);
+  useEffect(() => apply(choice), [choice]);
 
   const setChoice = useCallback((next: ThemeChoice) => {
     setChoiceState(next);
-    if (next === "system") window.localStorage.removeItem(storageKey());
-    else window.localStorage.setItem(storageKey(), next);
+    window.localStorage.setItem(storageKey(), next);
   }, []);
 
   const value = useMemo<ThemeContextValue>(

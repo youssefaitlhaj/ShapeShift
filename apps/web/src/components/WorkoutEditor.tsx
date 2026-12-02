@@ -7,6 +7,8 @@ import {
   formatClock,
   lastPerformance,
   loggedExerciseNames,
+  MAX_EXERCISES,
+  MAX_SETS,
   nextSet,
   repTarget,
   suggestNext,
@@ -17,9 +19,6 @@ import { ExerciseNameField } from "./ExerciseNameField.js";
 import { NumberField } from "./NumberField.js";
 import { NotesButton } from "./NotesButton.js";
 
-/** The server's bounds, mirrored so nothing typed here can fail a sync. */
-export const MAX_EXERCISES = 40;
-export const MAX_SETS = 50;
 const MAX_LOAD_KG = 1000;
 
 /** Tapping the set label cycles through the kinds, the way most loggers do it. */

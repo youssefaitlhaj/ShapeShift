@@ -2,7 +2,7 @@ import { type ReactNode, Suspense, lazy, useEffect } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AccountMenu } from "./components/AccountMenu.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
-import { MainNav, NavMenu } from "./components/MainNav.js";
+import { AppNav, QuickLog, TabBar, useQuickLog } from "./components/AppNav.js";
 import { SyncStatus } from "./components/SyncStatus.js";
 import { useData } from "./data.js";
 import { Dashboard } from "./screens/Dashboard.js";
@@ -20,8 +20,7 @@ import { ProgramLibrary } from "./screens/ProgramLibrary.js";
 import { Training } from "./screens/Training.js";
 import { EditWorkout, WorkoutDetail } from "./screens/WorkoutDetail.js";
 import { WorkoutHistory } from "./screens/WorkoutHistory.js";
-import { TrainingNav } from "./components/TrainingNav.js";
-import { NutritionNav } from "./components/NutritionNav.js";
+import { BODY_LINKS, NUTRITION_LINKS, SectionNav, TRAINING_LINKS } from "./components/SectionNav.js";
 import { Diets } from "./screens/Diets.js";
 import { FoodLog } from "./screens/FoodLog.js";
 import { MealEditor } from "./screens/MealEditor.js";
@@ -65,7 +64,7 @@ function TrainingPage({ title, lead, children }: { title: string; lead?: string;
   return (
     <>
       <PageHead title={title} {...(lead !== undefined ? { lead } : {})} />
-      <TrainingNav live={draft !== null} />
+      <SectionNav label="Training" links={TRAINING_LINKS} live={draft !== null ? "/training/workout" : undefined} />
       {children}
     </>
   );
@@ -76,8 +75,30 @@ function NutritionPage({ title, lead, children }: { title: string; lead?: string
   return (
     <>
       <PageHead title={title} {...(lead !== undefined ? { lead } : {})} />
-      <NutritionNav />
+      <SectionNav label="Nutrition" links={NUTRITION_LINKS} />
       {children}
+    </>
+  );
+}
+
+/** Body screens: progress, history and phases, with the section's tabs. */
+function BodyPage({ title, lead, children }: { title: string; lead?: string; children: ReactNode }) {
+  return (
+    <>
+      <PageHead title={title} {...(lead !== undefined ? { lead } : {})} />
+      <SectionNav label="Body" links={BODY_LINKS} />
+      {children}
+    </>
+  );
+}
+
+function Wordmark() {
+  return (
+    <>
+      <img className="logo" src="/logo.png" alt="" />
+      <span className="wordmark">
+        Shape<span>shift</span>
+      </span>
     </>
   );
 }
@@ -87,6 +108,7 @@ export function App() {
   // The boundary is keyed by path: navigating away from a screen that threw
   // remounts it clean, so one bad screen never traps you on the error state.
   const { pathname } = useLocation();
+  const quick = useQuickLog();
 
   /*
    * Fetch the chart chunk once the browser is otherwise idle. Splitting it out
@@ -154,27 +176,31 @@ export function App() {
   }
 
   return (
-    <>
-      <div className="shell">
-        <header className="masthead">
-          {/* The mark is the way home, as it is on most sites. */}
-          <Link className="masthead-left" to="/" aria-label="ShapeShift — dashboard">
-            <img className="logo" src="/logo.png" alt="" />
-            <h1 className="wordmark">
-              Shape<span>shift</span>
-            </h1>
-          </Link>
-          <MainNav />
-          <div className="masthead-right">
-            <SyncStatus />
-            <NavMenu />
-            <AccountMenu />
-          </div>
-        </header>
-      </div>
+    <div className="frame">
+      {/* Wide screens: the sidebar. Phones: a slim top bar and the tab bar. */}
+      <aside className="side">
+        <Link className="masthead-left" to="/" aria-label="ShapeShift — today">
+          <Wordmark />
+        </Link>
+        <AppNav variant="side" onLog={quick.show} />
+        <div className="side-foot">
+          <SyncStatus />
+          <AccountMenu />
+        </div>
+      </aside>
+      <TabBar onLog={quick.show} />
+      {quick.open && <QuickLog onClose={quick.hide} />}
 
-      {/* The tape rule: gradations, like the instrument this app stands in for. */}
-      <div className="tape" />
+      <div className="frame-main">
+      <header className="topbar">
+        <Link className="masthead-left" to="/" aria-label="ShapeShift — today">
+          <Wordmark />
+        </Link>
+        <div className="masthead-right">
+          <SyncStatus />
+          <AccountMenu />
+        </div>
+      </header>
 
       <main className="shell">
         <ErrorBoundary key={pathname}>
@@ -183,15 +209,11 @@ export function App() {
           <Route
             path="/progress"
             element={
-              <>
-                <PageHead
-                  title="Progress"
-                  lead="Single readings are estimates. What you are looking for is the slope."
-                />
+              <BodyPage title="Progress" lead="Single readings are estimates. What you are looking for is the slope.">
                 <Suspense fallback={<p className="empty">Drawing your charts…</p>}>
                   <Progress profile={profile} phase={activePhase} />
                 </Suspense>
-              </>
+              </BodyPage>
             }
           />
           <Route
@@ -292,13 +314,9 @@ export function App() {
           <Route
             path="/history"
             element={
-              <>
-                <PageHead
-                  title="History"
-                  lead="Everything you have logged. Correct a reading or remove one."
-                />
+              <BodyPage title="History" lead="Everything you have logged. Correct a reading or remove one.">
                 <History profile={profile} phase={activePhase} />
-              </>
+              </BodyPage>
             }
           />
           {/* Same form as /log, with the entry loaded into it. */}
@@ -317,13 +335,9 @@ export function App() {
           <Route
             path="/phases"
             element={
-              <>
-                <PageHead
-                  title="Phases"
-                  lead="Cuts, bulks, rebuilds — each with its own goal, all on one timeline."
-                />
+              <BodyPage title="Phases" lead="Cuts, bulks, rebuilds — each with its own goal, all on one timeline.">
                 <Phases />
-              </>
+              </BodyPage>
             }
           />
           <Route
@@ -449,6 +463,7 @@ export function App() {
           <Link to="/sources">Sources &amp; full disclaimer</Link>
         </p>
       </main>
-    </>
+      </div>
+    </div>
   );
 }

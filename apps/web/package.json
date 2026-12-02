@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.0",
     "@shapeshift/core": "workspace:*",
     "barcode-detector": "3.2.2",
     "react": "^18.3.1",

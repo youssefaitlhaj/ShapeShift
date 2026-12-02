@@ -16,6 +16,8 @@ import { ThemeProvider } from "./theme.js";
 import { Booting } from "./components/Booting.js";
 import { DemoRoot } from "./demo/DemoRoot.js";
 import { consumeDemoPath, isDemo } from "./demo/mode.js";
+import "@fontsource/barlow-condensed/latin-600.css";
+import "@fontsource/barlow-condensed/latin-700.css";
 import "./styles.css";
 
 /**

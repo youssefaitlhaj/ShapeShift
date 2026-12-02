@@ -3,15 +3,9 @@ import type { UnitSystem } from "@shapeshift/core";
 import { request } from "../api.js";
 import { PasswordInput } from "../components/PasswordInput.js";
 import { useData } from "../data.js";
-import { type ThemeChoice, useTheme } from "../theme.js";
+import { THEMES, useTheme } from "../theme.js";
 
 const MIN_PASSWORD = 12;
-
-const THEMES: Array<[ThemeChoice, string, string]> = [
-  ["system", "Auto", "Follows your device setting."],
-  ["light", "Light", "Always light."],
-  ["dark", "Dark", "Always dark."],
-];
 
 /**
  * Preferences, as opposed to facts about your body.
@@ -111,16 +105,21 @@ export function Settings() {
           <p className="chart-note">Stored on this device, not on your account.</p>
         </div>
         <div className="theme-choices">
-          {THEMES.map(([value, name, description]) => (
+          {THEMES.map((theme) => (
             <button
-              key={value}
+              key={theme.id}
               type="button"
               className="theme-choice"
-              aria-pressed={choice === value}
-              onClick={() => setChoice(value)}
+              aria-pressed={choice === theme.id}
+              onClick={() => setChoice(theme.id)}
             >
-              <span className="theme-choice-name">{name}</span>
-              <span className="theme-choice-desc">{description}</span>
+              <span className="theme-swatch" style={{ background: theme.ground }} aria-hidden="true">
+                <span style={{ background: theme.accent }} />
+              </span>
+              <span className="theme-choice-name">{theme.name}</span>
+              <span className="theme-choice-desc">
+                {theme.desc} · {theme.mode}
+              </span>
             </button>
           ))}
         </div>
