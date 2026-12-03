@@ -4,6 +4,8 @@ import { useAuth } from "../auth.js";
 import { useData } from "../data.js";
 import { usePopover } from "./usePopover.js";
 import { isDemo } from "../demo/mode.js";
+import { useSync } from "../sync.js";
+import { ConfirmDialog } from "./ConfirmDialog.js";
 
 /** Initials, as the fallback when no picture has been uploaded. */
 function initials(first: string | null, last: string | null, email: string): string {
@@ -46,7 +48,9 @@ export function Avatar({ size }: { size?: number }) {
  */
 export function AccountMenu() {
   const { user, signOut } = useAuth();
+  const { pending } = useSync();
   const [open, setOpen] = useState(false);
+  const [confirmOut, setConfirmOut] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const close = useCallback(() => setOpen(false), []);
@@ -55,6 +59,14 @@ export function AccountMenu() {
   if (user === null) return null;
 
   const demo = isDemo();
+
+  // Send them home first: signing out from a screen that needs a session would
+  // otherwise render one frame against no data.
+  const logOut = () => {
+    setConfirmOut(false);
+    navigate("/");
+    void signOut();
+  };
   const displayName = demo
     ? "Demo account"
     : user.firstName !== null && user.firstName !== ""
@@ -99,16 +111,32 @@ export function AccountMenu() {
             role="menuitem"
             onClick={() => {
               close();
-              // Send them home first: signing out from a screen that needs a
-              // session would otherwise render one frame against no data.
-              navigate("/");
-              void signOut();
+              // Logging out deletes this device's copy, so unsent changes would go with it.
+              if (!demo && pending > 0) setConfirmOut(true);
+              else logOut();
             }}
           >
             {/* In the demo, signOut leaves the demo. */}
             {demo ? "Leave demo" : "Log out"}
           </button>
         </div>
+      )}
+
+      {confirmOut && (
+        <ConfirmDialog
+          eyebrow="Log out"
+          title="Changes haven't uploaded yet"
+          confirmLabel="Log out anyway"
+          tone="danger"
+          onConfirm={logOut}
+          onCancel={() => setConfirmOut(false)}
+        >
+          <p>
+            {pending === 1 ? "1 change" : `${pending} changes`} on this device haven't reached your account yet. Logging out
+            removes your data from this device, and those changes with it. Connect to the internet and pull down to sync
+            first to keep them.
+          </p>
+        </ConfirmDialog>
       )}
     </div>
   );

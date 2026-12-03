@@ -83,6 +83,11 @@ export const accountSchema = z.object({
   lastName: personName,
 });
 
+/** Deleting an account needs its password, like changing it does. */
+export const accountDeleteSchema = z.object({
+  password: z.string().min(1).max(200),
+});
+
 export const passwordChangeSchema = z.object({
   currentPassword: z.string().min(1),
   newPassword: z.string().min(12, "Use at least 12 characters.").max(200),

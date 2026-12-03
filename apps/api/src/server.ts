@@ -8,11 +8,12 @@ import {
   hashPassword,
   hashToken,
   sessionExpiry,
-  userIdForToken,
+  sessionForToken,
   verifyPassword,
 } from "./auth.ts";
 import { prisma } from "./prisma.ts";
 import {
+  accountDeleteSchema,
   accountSchema,
   credentialsSchema,
   drinkLogSchema,
@@ -117,12 +118,14 @@ async function requireUser(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<string | null> {
-  const userId = await userIdForToken(prisma, request.cookies[SESSION_COOKIE]);
-  if (userId === null) {
+  const token = request.cookies[SESSION_COOKIE];
+  const session = await sessionForToken(prisma, token);
+  if (session === null) {
     await reply.code(401).send({ error: "Not signed in." });
     return null;
   }
-  return userId;
+  if (session.renewedUntil !== null && token !== undefined) setSessionCookie(reply, token, session.renewedUntil);
+  return session.userId;
 }
 
 app.setErrorHandler((error: Error & { statusCode?: number }, _request, reply) => {
@@ -262,6 +265,27 @@ app.put("/account", async (request, reply) => {
     data,
     select: { id: true, email: true, username: true, firstName: true, lastName: true },
   });
+});
+
+/*
+ * Deletes the account and everything in it: every table cascades from User,
+ * so one delete removes the records, photos, sessions and Spotify link
+ * together, or none of them.
+ */
+app.delete("/account", { config: authLimit }, async (request, reply) => {
+  const userId = await requireUser(request, reply);
+  if (userId === null) return;
+  const { password } = accountDeleteSchema.parse(request.body);
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (user === null || !(await verifyPassword(user.passwordHash, password))) {
+    // A borrowed session or an unlocked laptop must not be enough to erase someone.
+    return reply.code(403).send({ error: "That password is incorrect." });
+  }
+
+  await prisma.user.delete({ where: { id: userId } });
+  reply.clearCookie(SESSION_COOKIE, { path: "/" });
+  return { ok: true };
 });
 
 app.post("/auth/password", { config: authLimit }, async (request, reply) => {

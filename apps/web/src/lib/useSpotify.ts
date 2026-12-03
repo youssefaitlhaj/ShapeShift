@@ -22,8 +22,8 @@ function explain(status: number): string {
 
 /**
  * The connection and the player, for one screen. `connected` is null until
- * the server has said. Polls the player while `watch` is on: Spotify has no
- * push for web apps, and the song changes on its own.
+ * the server has said. Polls the player while `watch` is on and the app is in
+ * view: Spotify has no push for web apps, and the song changes on its own.
  */
 export function useSpotify(watch: boolean) {
   const { user } = useAuth();
@@ -71,12 +71,20 @@ export function useSpotify(watch: boolean) {
     }
   }, [call]);
 
+  // No polling while the app is in the background; back in view, it catches up at once.
+  const [shown, setShown] = useState(() => document.visibilityState === "visible");
   useEffect(() => {
-    if (!watch || connected !== true || !available) return;
+    const onChange = () => setShown(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!watch || !shown || connected !== true || !available) return;
     void refresh();
     const timer = window.setInterval(() => void refresh(), 5000);
     return () => window.clearInterval(timer);
-  }, [watch, connected, available, refresh]);
+  }, [watch, shown, connected, available, refresh]);
 
   const command = useCallback(
     async (method: string, path: string, optimistic?: NowPlaying) => {

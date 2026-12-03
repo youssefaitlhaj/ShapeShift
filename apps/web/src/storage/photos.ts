@@ -122,3 +122,17 @@ export async function uploadPendingPhotos(userId: string): Promise<void> {
     await run(userId, "readwrite", (s) => s.put({ ...photo, uploaded: true }));
   }
 }
+
+/** Deletes this account's photos from the device, for sign-out. */
+export async function forgetPhotos(userId: string): Promise<void> {
+  // An open connection would block the delete until the tab closes.
+  if (current?.userId === userId) {
+    const db = current.db;
+    current = null;
+    (await db.catch(() => null))?.close();
+  }
+  await new Promise<void>((resolve) => {
+    const request = window.indexedDB.deleteDatabase(`shapeshift.photos.${userId}`);
+    request.onsuccess = request.onerror = request.onblocked = () => resolve();
+  });
+}

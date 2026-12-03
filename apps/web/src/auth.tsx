@@ -10,6 +10,7 @@ import {
 import { ApiError, request } from "./api.js";
 import { clearMealDrafts } from "./storage/mealDrafts.js";
 import { forgetSpotify } from "./lib/spotify.js";
+import { forgetAccountOnDevice } from "./storage/forgetAccount.js";
 
 export interface AccountUser {
   id: string;
@@ -230,8 +231,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     // A half-built meal must not be waiting for whoever signs in next on this tab.
     clearMealDrafts();
-    // Nor this account's Spotify.
-    if (user !== null) forgetSpotify();
+    // Nor this account's Spotify, or anything else of theirs on the device.
+    if (user !== null) {
+      forgetSpotify();
+      await forgetAccountOnDevice(user.id);
+    }
     setUser(null);
     rememberSession(false);
     cacheUser(null);

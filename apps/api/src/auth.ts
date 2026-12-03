@@ -58,11 +58,24 @@ export function sessionExpiry(from = new Date()): Date {
   return new Date(from.getTime() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000);
 }
 
-/** Resolves a raw cookie token to a user id, or null. Expired sessions are swept. */
-export async function userIdForToken(
+/**
+ * The later expiry a session in use should move to, or null to leave it.
+ * Sessions slide: using the app keeps you signed in, and only 30 days without
+ * it signs you out. At most one write a day per session.
+ */
+export function renewedExpiry(expiresAt: Date, now = new Date()): Date | null {
+  const fresh = sessionExpiry(now);
+  return fresh.getTime() - expiresAt.getTime() >= 24 * 60 * 60 * 1000 ? fresh : null;
+}
+
+/**
+ * Resolves a raw cookie token to its user, or null. Expired sessions are swept;
+ * a live one is renewed when due, and `renewedUntil` says so the cookie can follow.
+ */
+export async function sessionForToken(
   prisma: PrismaClient,
   token: string | undefined,
-): Promise<string | null> {
+): Promise<{ userId: string; renewedUntil: Date | null } | null> {
   if (token === undefined || token === "") return null;
 
   const session = await prisma.session.findUnique({ where: { tokenHash: hashToken(token) } });
@@ -73,5 +86,9 @@ export async function userIdForToken(
     return null;
   }
 
-  return session.userId;
+  const renewedUntil = renewedExpiry(session.expiresAt);
+  if (renewedUntil !== null) {
+    await prisma.session.update({ where: { id: session.id }, data: { expiresAt: renewedUntil } }).catch(() => undefined);
+  }
+  return { userId: session.userId, renewedUntil };
 }

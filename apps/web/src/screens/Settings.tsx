@@ -5,6 +5,10 @@ import { PasswordInput } from "../components/PasswordInput.js";
 import { useData } from "../data.js";
 import { THEMES, useTheme } from "../theme.js";
 import { useSpotify } from "../lib/useSpotify.js";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../auth.js";
+import { ConfirmDialog } from "../components/ConfirmDialog.js";
+import { isDemo } from "../demo/mode.js";
 
 const MIN_PASSWORD = 12;
 
@@ -212,6 +216,89 @@ export function Settings() {
           </button>
         </div>
       </form>
+
+      {!isDemo() && <DeleteAccount />}
     </div>
+  );
+}
+
+/** Erases the account on the server, then everything of it on this device. */
+function DeleteAccount() {
+  const { signOut } = useAuth();
+  const navigate = useNavigate();
+  const [password, setPassword] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onDelete() {
+    setBusy(true);
+    setError(null);
+    try {
+      await request("/account", { method: "DELETE", body: JSON.stringify({ password }) });
+      navigate("/");
+      await signOut(); // also removes this account's data from the device
+    } catch (e) {
+      setConfirming(false);
+      setError(e instanceof Error ? e.message : "The account couldn't be deleted.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      className="card stack"
+      style={{ gap: 14 }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        setConfirming(true);
+      }}
+    >
+      <div>
+        <p className="eyebrow" style={{ margin: 0 }}>
+          Delete account
+        </p>
+        <p className="chart-note">
+          Erases your account and everything in it, on every device: entries, workouts, meals, photos and settings.
+          This can't be undone.
+        </p>
+      </div>
+
+      <PasswordInput
+        id="delete-password"
+        label="Password"
+        value={password}
+        onChange={setPassword}
+        autoComplete="current-password"
+      />
+
+      {error !== null && (
+        <p className="notice" data-tone="error" role="alert">
+          {error}
+        </p>
+      )}
+
+      <div className="row">
+        <button className="btn" data-tone="danger" type="submit" disabled={password === ""}>
+          Delete account
+        </button>
+      </div>
+
+      {confirming && (
+        <ConfirmDialog
+          eyebrow="Delete account"
+          title="Delete your account for good?"
+          confirmLabel="Delete everything"
+          pendingLabel="Deleting…"
+          pending={busy}
+          tone="danger"
+          onConfirm={() => void onDelete()}
+          onCancel={() => setConfirming(false)}
+        >
+          <p>Everything you've logged is erased from ShapeShift and from this device. There is no way to get it back.</p>
+        </ConfirmDialog>
+      )}
+    </form>
   );
 }

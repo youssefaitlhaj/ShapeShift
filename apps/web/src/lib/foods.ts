@@ -147,6 +147,11 @@ function productFood(p: ProductBody): Food {
 }
 
 const SCANNED_KEY = "shapeshift.foods.off.v1";
+
+/** What was scanned says what was eaten: it goes with the account at sign-out. */
+export function forgetScannedFoods(): void {
+  window.localStorage.removeItem(SCANNED_KEY);
+}
 const SCANNED_LIMIT = 200;
 
 function scanned(): Record<string, Food> {
