@@ -1123,10 +1123,26 @@ app.get("/sync", async (request, reply) => {
 
 // A device back from a long time offline pushes everything at once: past the
 // default 1 MB body limit and 5 s transaction, it would fail on every retry.
-app.post("/sync", { bodyLimit: 10_000_000 }, async (request, reply) => {
+// The larger allowance is paid for with a tight rate and one push per account
+// at a time, so nobody can hold several long transactions open. The app only
+// syncs on open and on pull-down.
+// shortcut: the one-at-a-time guard is per process; move it to the database (an advisory lock) if the API ever runs more than one instance.
+const syncing = new Set<string>();
+
+app.post("/sync", { bodyLimit: 10_000_000, config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (request, reply) => {
   const userId = await requireUser(request, reply);
   if (userId === null) return;
-  const push = syncPushSchema.parse(request.body);
+  if (syncing.has(userId)) return reply.code(409).send({ error: "A sync is already running. Try again in a moment." });
+  syncing.add(userId);
+  try {
+    return await pushSync(userId, request.body);
+  } finally {
+    syncing.delete(userId);
+  }
+});
+
+async function pushSync(userId: string, body: unknown) {
+  const push = syncPushSchema.parse(body);
 
   /*
    * One transaction for the whole push. A half-applied sync would leave the
@@ -1250,7 +1266,7 @@ app.post("/sync", { bodyLimit: 10_000_000 }, async (request, reply) => {
   // updatedAt stamps to set its watermark, and a second GET would race a write
   // from another device landing in between.
   return snapshot(userId);
-});
+}
 
 const port = Number(process.env["PORT"] ?? 3000);
 await app.listen({ port, host: "0.0.0.0" });
