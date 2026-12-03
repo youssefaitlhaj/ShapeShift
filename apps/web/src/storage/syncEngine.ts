@@ -8,7 +8,7 @@ import {
   applyResolutions,
   mergeRecords,
 } from "../lib/merge.js";
-import type { LocalRepo, LocalSnapshot } from "./localRepo.js";
+import { type LocalRepo, type LocalSnapshot, NEVER } from "./localRepo.js";
 import type {
   Drink,
   DrinkLog,
@@ -32,7 +32,19 @@ import type {
  * log would need every operation to survive and arrive in order, which is a lot
  * of machinery to protect against a case -- a browser losing part of its own
  * localStorage -- that a snapshot comparison simply recovers from.
+ *
+ * After the first sync a device asks only for what changed since its last one,
+ * so a sync costs what changed rather than the whole history. The server also
+ * says how many records it holds; a device whose count then differs has lost
+ * something the changes won't bring back, and runs one full sync to recover.
  */
+
+/**
+ * How far back past the last sync to ask from. A push stamps its records when
+ * it writes them but may commit up to two minutes later (its transaction
+ * timeout), after a sync that read in between; the overlap fetches those again.
+ */
+const SINCE_OVERLAP_MS = 5 * 60_000;
 
 interface ServerRecord {
   updatedAt: string;
@@ -40,7 +52,8 @@ interface ServerRecord {
 }
 
 interface ServerSnapshot {
-  profile: (Profile & { updatedAt: string }) | null;
+  /** Absent in a changes-only reply when the profile hasn't changed. */
+  profile?: (Profile & { updatedAt: string }) | null;
   phases: (Phase & ServerRecord)[];
   entries: (Entry & ServerRecord)[];
   /*
@@ -59,7 +72,13 @@ interface ServerSnapshot {
   supplements?: (Supplement & ServerRecord)[];
   supplementLogs?: (SupplementLog & ServerRecord)[];
   serverTime: string;
+  /** Only records changed since the `since` asked for. */
+  partial?: true;
+  /** Records of each kind the server holds, deleted ones included. Sent with `partial`. */
+  counts?: Partial<Record<CollectionName, number>>;
 }
+
+type CollectionName = Exclude<keyof LocalSnapshot, "profile">;
 
 /** Postgres returns absent columns as null; the app's types mean absent. */
 function stripNulls<T extends object>(row: T): T {
@@ -147,6 +166,8 @@ export interface SyncPlan {
   profile: { local: Tracked<Profile> | null; server: Tracked<Profile> | null; conflict: boolean };
   server: ServerSnapshot;
   marks: Watermarks;
+  /** Set when `server` holds only changes since this instant. */
+  since?: string;
 }
 
 export type AnyConflict =
@@ -193,11 +214,34 @@ function keepUnresolved<T extends { id: string }>(
   });
 }
 
-/** Fetches the server's copy and works out what would change. Applies nothing. */
-export async function planSync(repo: LocalRepo): Promise<SyncPlan> {
-  const server = await request<ServerSnapshot>("/sync");
-  const local = repo.read();
+/**
+ * A collection after a push: the server's whole list, or with a changes-only
+ * reply this device's list with the changed records laid over it. A list the
+ * server didn't send (one that predates the feature) leaves the device's own.
+ */
+function rebuild<T extends { id: string }>(
+  local: Tracked<T>[],
+  confirmed: (T & ServerRecord)[] | undefined,
+  partial: boolean,
+): Tracked<T>[] {
+  if (!partial) return confirmed === undefined ? local : confirmed.map(toTracked);
+  const byId = new Map(local.map((record) => [record.id, record]));
+  for (const row of confirmed ?? []) byId.set(row.id, toTracked(row));
+  return [...byId.values()];
+}
+
+/**
+ * Fetches the server's copy and works out what would change. Applies nothing.
+ * Asks only for changes since the last sync unless `full`, or never synced.
+ */
+export async function planSync(repo: LocalRepo, full = false): Promise<SyncPlan> {
   const marks = repo.marks();
+  const since =
+    full || marks.server === NEVER ? undefined : new Date(Date.parse(marks.server) - SINCE_OVERLAP_MS).toISOString();
+  const server = await request<ServerSnapshot>(since === undefined ? "/sync" : `/sync?since=${encodeURIComponent(since)}`);
+  // A server from before changes-only sync ignores `since` and sends everything.
+  const partial = server.partial === true;
+  const local = repo.read();
 
   const serverPhases = server.phases.map(toTracked);
   const serverEntries = server.entries.map(toTracked);
@@ -211,7 +255,7 @@ export async function planSync(repo: LocalRepo): Promise<SyncPlan> {
   const serverSupplements = (server.supplements ?? []).map(toTracked);
   const serverSupplementLogs = (server.supplementLogs ?? []).map(toTracked);
   const serverProfile =
-    server.profile === null ? null : (stripNulls(server.profile) as Tracked<Profile>);
+    server.profile === undefined || server.profile === null ? null : (stripNulls(server.profile) as Tracked<Profile>);
 
   /*
    * The profile is one row that always exists, so "both changed" is the only
@@ -226,20 +270,21 @@ export async function planSync(repo: LocalRepo): Promise<SyncPlan> {
     JSON.stringify(toWire(local.profile)) !== JSON.stringify(toWire(serverProfile));
 
   return {
-    phases: mergeRecords(local.phases, serverPhases, marks),
-    entries: mergeRecords(local.entries, serverEntries, marks),
-    plans: mergeRecords(local.plans, serverPlans, marks),
-    workouts: mergeRecords(local.workouts, serverWorkouts, marks),
-    meals: mergeRecords(local.meals, serverMeals, marks),
-    savedMeals: mergeRecords(local.savedMeals, serverSavedMeals, marks),
-    favoriteFoods: mergeRecords(local.favoriteFoods, serverFavoriteFoods, marks),
-    drinks: mergeRecords(local.drinks, serverDrinks, marks),
-    drinkLogs: mergeRecords(local.drinkLogs, serverDrinkLogs, marks),
-    supplements: mergeRecords(local.supplements, serverSupplements, marks),
-    supplementLogs: mergeRecords(local.supplementLogs, serverSupplementLogs, marks),
+    phases: mergeRecords(local.phases, serverPhases, marks, partial),
+    entries: mergeRecords(local.entries, serverEntries, marks, partial),
+    plans: mergeRecords(local.plans, serverPlans, marks, partial),
+    workouts: mergeRecords(local.workouts, serverWorkouts, marks, partial),
+    meals: mergeRecords(local.meals, serverMeals, marks, partial),
+    savedMeals: mergeRecords(local.savedMeals, serverSavedMeals, marks, partial),
+    favoriteFoods: mergeRecords(local.favoriteFoods, serverFavoriteFoods, marks, partial),
+    drinks: mergeRecords(local.drinks, serverDrinks, marks, partial),
+    drinkLogs: mergeRecords(local.drinkLogs, serverDrinkLogs, marks, partial),
+    supplements: mergeRecords(local.supplements, serverSupplements, marks, partial),
+    supplementLogs: mergeRecords(local.supplementLogs, serverSupplementLogs, marks, partial),
     profile: { local: local.profile, server: serverProfile, conflict: profileConflict },
     server,
     marks,
+    ...(partial && since !== undefined ? { since } : {}),
   };
 }
 
@@ -256,7 +301,7 @@ export async function applySync(
   plan: SyncPlan,
   choices: ReadonlyMap<string, Resolution>,
   profileChoice?: Resolution,
-): Promise<{ resolved: boolean; changed: boolean }> {
+): Promise<{ resolved: boolean; changed: boolean; incomplete: boolean }> {
   const local = repo.read();
   const before = visible(local);
   const phases = applyResolutions(plan.phases, choices);
@@ -280,6 +325,7 @@ export async function applySync(
   const confirmed = await request<ServerSnapshot>("/sync", {
     method: "POST",
     body: JSON.stringify({
+      ...(plan.since === undefined ? {} : { since: plan.since }),
       ...(pushProfile && plan.profile.local !== null
         ? { profile: toWire(plan.profile.local) }
         : {}),
@@ -303,31 +349,32 @@ export async function applySync(
    * timestamps here is what keeps the next merge quiet: a record we just
    * pushed comes back with the server's stamp and no longer looks changed.
    */
+  const partial = confirmed.partial === true;
   const next: LocalSnapshot = {
     profile:
-      confirmed.profile === null ? null : (stripNulls(confirmed.profile) as Tracked<Profile>),
-    phases: confirmed.phases.map(toTracked),
-    entries: confirmed.entries.map(toTracked),
+      confirmed.profile === undefined
+        ? local.profile
+        : confirmed.profile === null
+          ? null
+          : (stripNulls(confirmed.profile) as Tracked<Profile>),
     /*
-     * A server that predates training neither stores nor returns these. Taking
-     * its silence as "empty" would wipe every plan on the device, so the local
-     * copy is kept until a server that knows about them confirms otherwise.
+     * A server that predates a feature neither stores nor returns its list.
+     * Taking its silence as "empty" would wipe it on the device, so `rebuild`
+     * keeps the local copy until a server that knows about it says otherwise.
      */
-    plans: confirmed.plans === undefined ? local.plans : confirmed.plans.map(toTracked),
-    workouts:
-      confirmed.workouts === undefined ? local.workouts : confirmed.workouts.map(toTracked),
-    meals: confirmed.meals === undefined ? local.meals : confirmed.meals.map(toTracked),
-    savedMeals:
-      confirmed.savedMeals === undefined ? local.savedMeals : confirmed.savedMeals.map(toTracked),
-    favoriteFoods:
-      confirmed.favoriteFoods === undefined
-        ? local.favoriteFoods
-        : confirmed.favoriteFoods.map(toTracked),
-    drinks: confirmed.drinks === undefined ? local.drinks : confirmed.drinks.map(toTracked),
-    drinkLogs: confirmed.drinkLogs === undefined ? local.drinkLogs : confirmed.drinkLogs.map(toTracked),
-    supplements: confirmed.supplements === undefined ? local.supplements : confirmed.supplements.map(toTracked),
-    supplementLogs: confirmed.supplementLogs === undefined ? local.supplementLogs : confirmed.supplementLogs.map(toTracked),
+    phases: rebuild(local.phases, confirmed.phases, partial),
+    entries: rebuild(local.entries, confirmed.entries, partial),
+    plans: rebuild(local.plans, confirmed.plans, partial),
+    workouts: rebuild(local.workouts, confirmed.workouts, partial),
+    meals: rebuild(local.meals, confirmed.meals, partial),
+    savedMeals: rebuild(local.savedMeals, confirmed.savedMeals, partial),
+    favoriteFoods: rebuild(local.favoriteFoods, confirmed.favoriteFoods, partial),
+    drinks: rebuild(local.drinks, confirmed.drinks, partial),
+    drinkLogs: rebuild(local.drinkLogs, confirmed.drinkLogs, partial),
+    supplements: rebuild(local.supplements, confirmed.supplements, partial),
+    supplementLogs: rebuild(local.supplementLogs, confirmed.supplementLogs, partial),
   };
+
 
   const unresolvedIds = new Set([
     ...phases.conflicts.map((c) => c.id),
@@ -383,5 +430,12 @@ export async function applySync(
     repo.setMarks({ local: new Date().toISOString(), server: confirmed.serverTime });
   }
 
-  return { resolved: allResolved, changed };
+  // Every push has landed by now, so the device should hold exactly what the server does.
+  const counts = confirmed.counts;
+  const incomplete =
+    partial &&
+    counts !== undefined &&
+    (Object.keys(counts) as CollectionName[]).some((name) => next[name].length !== counts[name]);
+
+  return { resolved: allResolved, changed, incomplete };
 }

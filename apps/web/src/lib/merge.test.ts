@@ -197,3 +197,20 @@ describe("applyResolutions", () => {
     expect(out.conflicts).toHaveLength(1);
   });
 });
+
+describe("mergeRecords with a changes-only server list", () => {
+  it("leaves alone a record the server didn't send and this device didn't change", () => {
+    const plan = mergeRecords([row("a", 80, BEFORE)], [], marks, true);
+    expect(plan.toServer).toEqual([]);
+  });
+
+  it("still pushes one this device changed or created", () => {
+    const plan = mergeRecords([row("a", 80, BEFORE), row("b", 81, AFTER)], [], marks, true);
+    expect(plan.toServer.map((r) => r.id)).toEqual(["b"]);
+  });
+
+  it("pushes every record the server lacks when the list is complete", () => {
+    const plan = mergeRecords([row("a", 80, BEFORE)], [], marks);
+    expect(plan.toServer.map((r) => r.id)).toEqual(["a"]);
+  });
+});

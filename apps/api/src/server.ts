@@ -28,6 +28,7 @@ import {
   phaseSchema,
   planSchema,
   syncPushSchema,
+  syncSinceSchema,
   workoutSchema,
   profileSchema,
   registerSchema,
@@ -1064,42 +1065,71 @@ const syncDrinkLogFields = { ...drinkLogFields, updatedAt: true, deletedAt: true
 const syncSupplementFields = { ...supplementFields, updatedAt: true, deletedAt: true } as const;
 const syncSupplementLogFields = { ...supplementLogFields, updatedAt: true, deletedAt: true } as const;
 
-async function snapshot(userId: string) {
+/** How many records of each kind the user has, deleted ones included. */
+async function recordCounts(userId: string) {
+  const where = { userId };
+  const [phases, entries, plans, workouts, meals, savedMeals, favoriteFoods, drinks, drinkLogs, supplements, supplementLogs] =
+    await Promise.all([
+      prisma.phase.count({ where }),
+      prisma.entry.count({ where }),
+      prisma.trainingPlan.count({ where }),
+      prisma.workout.count({ where }),
+      prisma.meal.count({ where }),
+      prisma.savedMeal.count({ where }),
+      prisma.favoriteFood.count({ where }),
+      prisma.drink.count({ where }),
+      prisma.drinkLog.count({ where }),
+      prisma.supplement.count({ where }),
+      prisma.supplementLog.count({ where }),
+    ]);
+  return { phases, entries, plans, workouts, meals, savedMeals, favoriteFoods, drinks, drinkLogs, supplements, supplementLogs };
+}
+
+/**
+ * The user's records, or with `since` only those changed after it (tombstones
+ * included), plus how many of each the server holds so a device can tell when
+ * its own copy has lost something the changes alone won't bring back.
+ */
+async function snapshot(userId: string, since?: Date, withCounts = false) {
+  const changed = since === undefined ? { userId } : { userId, updatedAt: { gt: since } };
   const [profile, phases, entries, plans, workouts, meals, savedMeals, favoriteFoods, drinks, drinkLogs, supplements, supplementLogs] = await Promise.all([
     prisma.profile.findUnique({
       where: { userId },
       select: { sex: true, birthDate: true, heightCm: true, unitSystem: true, avatar: true, femaleStage: true, theme: true, updatedAt: true },
     }),
-    prisma.phase.findMany({ where: { userId }, orderBy: { startedAt: "asc" }, select: syncPhaseFields }),
-    prisma.entry.findMany({ where: { userId }, orderBy: { recordedAt: "asc" }, select: syncEntryFields }),
-    prisma.trainingPlan.findMany({ where: { userId }, orderBy: { name: "asc" }, select: syncPlanFields }),
+    prisma.phase.findMany({ where: changed, orderBy: { startedAt: "asc" }, select: syncPhaseFields }),
+    prisma.entry.findMany({ where: changed, orderBy: { recordedAt: "asc" }, select: syncEntryFields }),
+    prisma.trainingPlan.findMany({ where: changed, orderBy: { name: "asc" }, select: syncPlanFields }),
     prisma.workout.findMany({
-      where: { userId },
+      where: changed,
       orderBy: [{ performedAt: "asc" }, { updatedAt: "asc" }],
       select: syncWorkoutFields,
     }),
     prisma.meal.findMany({
-      where: { userId },
+      where: changed,
       orderBy: [{ eatenOn: "asc" }, { updatedAt: "asc" }],
       select: syncMealFields,
     }),
-    prisma.savedMeal.findMany({ where: { userId }, orderBy: { name: "asc" }, select: syncSavedMealFields }),
-    prisma.favoriteFood.findMany({ where: { userId }, orderBy: { name: "asc" }, select: syncFavoriteFoodFields }),
-    prisma.drink.findMany({ where: { userId }, orderBy: { name: "asc" }, select: syncDrinkFields }),
+    prisma.savedMeal.findMany({ where: changed, orderBy: { name: "asc" }, select: syncSavedMealFields }),
+    prisma.favoriteFood.findMany({ where: changed, orderBy: { name: "asc" }, select: syncFavoriteFoodFields }),
+    prisma.drink.findMany({ where: changed, orderBy: { name: "asc" }, select: syncDrinkFields }),
     prisma.drinkLog.findMany({
-      where: { userId },
+      where: changed,
       orderBy: [{ drunkOn: "asc" }, { updatedAt: "asc" }],
       select: syncDrinkLogFields,
     }),
-    prisma.supplement.findMany({ where: { userId }, orderBy: { name: "asc" }, select: syncSupplementFields }),
+    prisma.supplement.findMany({ where: changed, orderBy: { name: "asc" }, select: syncSupplementFields }),
     prisma.supplementLog.findMany({
-      where: { userId },
+      where: changed,
       orderBy: [{ takenOn: "asc" }, { updatedAt: "asc" }],
       select: syncSupplementLogFields,
     }),
   ]);
+  // Only a push reply needs them: the device checks its copy once its changes are in.
+  const counts = since !== undefined && withCounts ? await recordCounts(userId) : undefined;
   return {
-    profile,
+    // Left out when unchanged: null would read as "no profile at all".
+    ...(since !== undefined && profile !== null && profile.updatedAt <= since ? {} : { profile }),
     phases,
     entries,
     plans,
@@ -1112,13 +1142,15 @@ async function snapshot(userId: string) {
     supplements,
     supplementLogs,
     serverTime: new Date().toISOString(),
+    ...(since === undefined ? {} : { partial: true, ...(counts === undefined ? {} : { counts }) }),
   };
 }
 
 app.get("/sync", async (request, reply) => {
   const userId = await requireUser(request, reply);
   if (userId === null) return;
-  return snapshot(userId);
+  const { since } = syncSinceSchema.parse(request.query);
+  return snapshot(userId, since === undefined ? undefined : new Date(since));
 });
 
 // A device back from a long time offline pushes everything at once: past the
@@ -1265,7 +1297,7 @@ async function pushSync(userId: string, body: unknown) {
   // Return the result rather than an ack: the client needs the server's own
   // updatedAt stamps to set its watermark, and a second GET would race a write
   // from another device landing in between.
-  return snapshot(userId);
+  return snapshot(userId, push.since === undefined ? undefined : new Date(push.since), true);
 }
 
 const port = Number(process.env["PORT"] ?? 3000);

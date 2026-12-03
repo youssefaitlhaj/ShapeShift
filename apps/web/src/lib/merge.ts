@@ -117,11 +117,16 @@ function byId<T extends { id: string }>(records: Tracked<T>[]): Map<string, Trac
  * sides is a conflict. Without the watermarks every record that merely differed
  * would look like a conflict, and the first sync after going offline would ask
  * about the entire history.
+ *
+ * `partial` says `server` holds only what changed there since the last sync.
+ * A record missing from it is then unchanged on the server, not unknown to it,
+ * so it goes up only if it changed here.
  */
 export function mergeRecords<T extends { id: string }>(
   local: Tracked<T>[],
   server: Tracked<T>[],
   marks: Watermarks,
+  partial = false,
 ): MergePlan<T> {
   const plan: MergePlan<T> = { toLocal: [], toServer: [], conflicts: [] };
   const locals = byId(local);
@@ -135,7 +140,7 @@ export function mergeRecords<T extends { id: string }>(
       // Unknown to the server. Tombstones are pushed too: another device may
       // have received this record before it was deleted, and the server is the
       // only place that can tell it the record is gone.
-      plan.toServer.push(l);
+      if (!partial || l.updatedAt > marks.local) plan.toServer.push(l);
       continue;
     }
     if (l === undefined && s !== undefined) {

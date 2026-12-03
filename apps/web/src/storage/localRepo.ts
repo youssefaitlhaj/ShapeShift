@@ -44,7 +44,7 @@ export interface LocalSnapshot {
 }
 
 /** Before any sync has happened, everything local counts as new. */
-const NEVER = "1970-01-01T00:00:00.000Z";
+export const NEVER = "1970-01-01T00:00:00.000Z";
 
 function keys(userId: string) {
   const base = `shapeshift.u.${userId}`;

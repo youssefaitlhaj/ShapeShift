@@ -390,7 +390,12 @@ export const mealPhotoSchema = z.object({
  * wrong clock plant a record permanently in the future and win every subsequent
  * merge -- the one failure mode of last-writer-wins that is worth designing out.
  */
+/** Asks only for records changed after this instant; absent, for everything. */
+export const syncSinceSchema = z.object({ since: z.string().datetime().optional() });
+
 export const syncPushSchema = z.object({
+  /** As in syncSinceSchema: what the reply should contain. */
+  since: z.string().datetime().optional(),
   profile: profileSchema.optional(),
   phases: z.array(phaseSchema.extend({ deleted: z.boolean().optional() })).max(500),
   entries: z.array(entrySchema.extend({ deleted: z.boolean().optional() })).max(5000),

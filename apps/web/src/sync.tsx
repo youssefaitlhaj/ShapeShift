@@ -93,14 +93,20 @@ export function SyncProvider({ userId, children }: { userId: string; children: R
     setState("syncing");
     setError(null);
     try {
-      const next = await planSync(repo);
-      const outstanding = conflictsOf(next);
-      if (outstanding.length > 0 || next.profile.conflict) {
-        setPlan(next);
-        setState("conflicts");
-        return;
+      let changed = false;
+      // Changes only, unless that left this device missing records: then once in full.
+      for (const full of [false, true]) {
+        const next = await planSync(repo, full);
+        const outstanding = conflictsOf(next);
+        if (outstanding.length > 0 || next.profile.conflict) {
+          setPlan(next);
+          setState("conflicts");
+          return;
+        }
+        const result = await applySync(repo, next, new Map());
+        changed ||= result.changed;
+        if (!result.incomplete) break;
       }
-      const { changed } = await applySync(repo, next, new Map());
       // Photos travel separately from records. A failed upload is retried on
       // the next sync and never holds the records back.
       await uploadPendingPhotos(userId).catch(() => undefined);
