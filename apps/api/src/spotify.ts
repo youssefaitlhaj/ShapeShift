@@ -29,8 +29,11 @@ export interface AccessToken {
 
 /** Spotify answered, and said no. */
 export class SpotifyRefused extends Error {
-  constructor(readonly status: number) {
+  readonly status: number;
+
+  constructor(status: number) {
     super(`Spotify refused (${status}).`);
+    this.status = status;
   }
 }
 

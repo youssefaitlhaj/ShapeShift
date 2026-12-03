@@ -6,7 +6,10 @@
     "noEmit": true,
     "declaration": false,
     "declarationMap": false,
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    // Production runs these files with Node's type stripping, which cannot run
+    // TypeScript-only syntax (parameter properties, enums): reject it here.
+    "erasableSyntaxOnly": true
   },
   "include": ["src/**/*.ts"]
 }
