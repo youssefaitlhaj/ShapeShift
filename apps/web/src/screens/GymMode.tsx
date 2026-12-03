@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { ConfirmDialog } from "../components/ConfirmDialog.js";
+import { HowToButton } from "../components/HowToButton.js";
 import { Modal } from "../components/Modal.js";
 import { MusicBar } from "../components/MusicBar.js";
 import { NotesButton, planNoteItems } from "../components/NotesButton.js";
@@ -361,7 +362,8 @@ export function GymMode({ profile, draft }: { profile: ReadyProfile; draft: Work
               <NotesButton
                 title={exercise.name}
                 notes={planExercise?.notes}
-              />
+              />{" "}
+              <HowToButton name={exercise.name} />
             </h2>
             <p className="gym-meta">
               {target !== undefined && <span>Target {target} reps</span>}

@@ -18,6 +18,7 @@ import type { SetKind, TrainingPlan, Workout, WorkoutExercise, WorkoutSet } from
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { ExerciseNameField } from "./ExerciseNameField.js";
 import { NumberField } from "./NumberField.js";
+import { HowToButton } from "./HowToButton.js";
 import { NotesButton } from "./NotesButton.js";
 
 
@@ -145,7 +146,8 @@ export function WorkoutEditor({
                   <NotesButton
                     title={exercise.name}
                     notes={plan?.exercises.find((e) => e.name.trim().toLowerCase() === exercise.name.trim().toLowerCase())?.notes}
-                  />
+                  />{" "}
+                  <HowToButton name={exercise.name} />
                 </h3>
                 <p className="lift-meta">
                   {exercise.muscle !== undefined && <span className="pill">{exercise.muscle}</span>}

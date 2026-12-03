@@ -52,6 +52,15 @@ export default defineConfig({
             urlPattern: /^\/api\//,
             handler: "NetworkOnly",
           },
+          /*
+           * Exercise demo photos (~8 MB in all) are too many to precache, so each
+           * is kept the first time it is shown and works offline from then on.
+           */
+          {
+            urlPattern: /\/exercises\/[^/]+\/[01]\.jpg$/,
+            handler: "CacheFirst",
+            options: { cacheName: "exercise-photos", expiration: { maxEntries: 200 } },
+          },
         ],
       },
     }),
