@@ -8,6 +8,8 @@ import {
   beginSpotifyLogin,
   disconnectSpotify,
   parsePlayer,
+  pickDevice,
+  playBody,
 } from "./spotify.js";
 
 const API = "https://api.spotify.com/v1";
@@ -51,10 +53,14 @@ export function useSpotify(watch: boolean) {
   }, [available, token, userId]);
 
   const call = useCallback(
-    async (method: string, path: string): Promise<Response | null> => {
+    async (method: string, path: string, body?: object): Promise<Response | null> => {
       const value = await token();
       if (value === null) return null;
-      return fetch(`${API}${path}`, { method, headers: { Authorization: `Bearer ${value}` } });
+      return fetch(`${API}${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${value}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
     },
     [token],
   );
@@ -102,8 +108,47 @@ export function useSpotify(watch: boolean) {
     [call, refresh],
   );
 
+  /**
+   * Which device would play: "none" when Spotify isn't open anywhere, an
+   * explanation when Spotify refused, else the device's id.
+   */
+  const device = useCallback(async (): Promise<{ id: string } | "none" | string> => {
+    try {
+      const response = await call("GET", "/me/player/devices");
+      if (response === null) return "Spotify isn't connected.";
+      if (!response.ok) return explain(response.status);
+      const id = pickDevice(await response.json());
+      return id === null ? "none" : { id };
+    } catch {
+      return UNREACHABLE;
+    }
+  }, [call]);
+
+  /** Starts a song, album, artist or playlist: "ok", "none" (Spotify isn't open) or why it failed. */
+  const play = useCallback(
+    async (uri: string): Promise<"ok" | "none" | string> => {
+      setError(null);
+      const target = await device();
+      if (typeof target === "string") return target;
+      try {
+        const response = await call("PUT", `/me/player/play?device_id=${encodeURIComponent(target.id)}`, playBody(uri));
+        if (response === null) return "Spotify isn't connected.";
+        if (response.status === 404) return "none";
+        if (!response.ok) return explain(response.status);
+      } catch {
+        return UNREACHABLE;
+      }
+      window.setTimeout(() => void refresh(), 600);
+      return "ok";
+    },
+    [call, device, refresh],
+  );
+
   return {
     available,
+    call,
+    device,
+    play,
     connected: available ? connected : false,
     now,
     error,

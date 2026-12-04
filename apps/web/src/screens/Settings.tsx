@@ -141,7 +141,8 @@ export function Settings() {
               Music
             </p>
             <p className="chart-note">
-              See the song and play, pause or skip Spotify from gym mode. Needs Spotify Premium. You sign in on
+              Choose a playlist, search, and play, pause or skip Spotify from gym mode. ShapeShift can read your
+              playlists and recent plays to list them, nothing else. Needs Spotify Premium. You sign in on
               Spotify's own page; once connected, every device you sign in on can use it.
             </p>
           </div>

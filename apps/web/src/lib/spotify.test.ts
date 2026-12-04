@@ -1,7 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useFakeStorage } from "../demo/testStorage.js";
-import { accessToken, challengeFor, finishSpotifyLogin, forgetSpotify, parsePlayer } from "./spotify.js";
+import {
+  accessToken,
+  challengeFor,
+  finishSpotifyLogin,
+  forgetSpotify,
+  parsePlayer,
+  parsePlaylists,
+  parseRecent,
+  parseSearch,
+  pickDevice,
+  playBody,
+} from "./spotify.js";
 
 beforeEach(() => {
   useFakeStorage();
@@ -107,5 +118,46 @@ describe("player state", () => {
       playing: true,
     });
     expect(parsePlayer({ is_playing: false, item: null })).toBeNull();
+  });
+});
+
+describe("music picker", () => {
+  const song = (id: string) => ({ uri: `spotify:track:${id}`, name: `Song ${id}`, artists: [{ name: "A" }, { name: "B" }], album: { images: [{ url: "big" }, { url: "small" }] } });
+
+  it("lists playlists with their song count and the small cover", () => {
+    const items = parsePlaylists({ items: [{ uri: "spotify:playlist:1", name: "Push Day", images: [{ url: "big" }, { url: "small" }], tracks: { total: 35 } }, null] });
+    expect(items).toEqual([{ uri: "spotify:playlist:1", title: "Push Day", sub: "Playlist · 35 songs", image: "small", round: false }]);
+    // The later API's name for the count.
+    expect(parsePlaylists({ items: [{ uri: "u", name: "n", images: null, items: { total: 3 } }] })[0]).toMatchObject({ sub: "Playlist · 3 songs", image: null });
+  });
+
+  it("puts songs first in search and skips the null entries Spotify sends", () => {
+    const items = parseSearch({
+      tracks: { items: [song("1"), null] },
+      artists: { items: [{ uri: "spotify:artist:1", name: "Iron Pulse", images: [] }] },
+      playlists: { items: [null, { uri: "spotify:playlist:2", name: "Power", owner: { display_name: "Sam" } }] },
+    });
+    expect(items.map((i) => [i.title, i.sub, i.round])).toEqual([
+      ["Song 1", "Song · A, B", false],
+      ["Iron Pulse", "Artist", true],
+      ["Power", "Playlist · Sam", false],
+    ]);
+  });
+
+  it("shows each recent song once", () => {
+    expect(parseRecent({ items: [{ track: song("1") }, { track: song("2") }, { track: song("1") }] }).map((i) => i.title)).toEqual(["Song 1", "Song 2"]);
+  });
+
+  it("plays on the active device, else a phone, and never a restricted one", () => {
+    const d = (id: string, type: string, active = false, restricted = false) => ({ id, type, is_active: active, is_restricted: restricted });
+    expect(pickDevice({ devices: [d("pc", "Computer"), d("tv", "TV", true)] })).toBe("tv");
+    expect(pickDevice({ devices: [d("pc", "Computer"), d("phone", "Smartphone")] })).toBe("phone");
+    expect(pickDevice({ devices: [d("car", "Automobile", true, true)] })).toBeNull();
+    expect(pickDevice({ devices: [] })).toBeNull();
+  });
+
+  it("plays a song by itself and anything else as its context", () => {
+    expect(playBody("spotify:track:1")).toEqual({ uris: ["spotify:track:1"] });
+    expect(playBody("spotify:playlist:1")).toEqual({ context_uri: "spotify:playlist:1" });
   });
 });

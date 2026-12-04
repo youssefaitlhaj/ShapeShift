@@ -16,7 +16,12 @@ import { ApiError, request } from "../api.js";
 
 /** Public by design. Must match SPOTIFY_CLIENT_ID in apps/api/src/spotify.ts. */
 export const SPOTIFY_CLIENT_ID = "9adf6233a2c34935a06a494b1d0c23cd";
-const SCOPES = "user-read-playback-state user-modify-playback-state";
+/*
+ * Reading playlists and recent plays came later: accounts connected before
+ * then lack those two and are asked to reconnect when they open them.
+ */
+const SCOPES =
+  "user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative user-read-recently-played";
 const ACCOUNTS = "https://accounts.spotify.com";
 /** The sign-in in flight: survives the trip to Spotify and back, in this tab only. */
 const PENDING = "shapeshift.spotify.pending";
@@ -158,4 +163,81 @@ export function parsePlayer(json: unknown): NowPlaying | null {
     artist: state.item.artists?.map((a) => a.name).join(", ") ?? state.item.show?.name ?? "",
     playing: state.is_playing === true,
   };
+}
+
+/** Something the picker can start playing: a song, album, artist or playlist. */
+export interface MusicItem {
+  uri: string;
+  title: string;
+  sub: string;
+  image: string | null;
+  /** Artists get a round picture, as Spotify draws them. */
+  round: boolean;
+}
+
+type Images = Array<{ url: string }> | null | undefined;
+type Named = { name: string };
+
+// Spotify lists images largest first; the last is the small one a row needs.
+const cover = (images: Images): string | null => images?.at(-1)?.url ?? null;
+const names = (artists: Named[] | undefined): string => artists?.map((a) => a.name).join(", ") ?? "";
+const present = <T>(items: Array<T | null> | undefined): T[] => (items ?? []).filter((i): i is T => i !== null);
+
+interface Track { uri: string; name: string; artists?: Named[]; album?: { images?: Images } }
+interface Playlist { uri: string; name: string; images?: Images; owner?: { display_name?: string }; tracks?: { total?: number }; items?: { total?: number } }
+
+const track = (t: Track): MusicItem => ({ uri: t.uri, title: t.name, sub: `Song · ${names(t.artists)}`, image: cover(t.album?.images), round: false });
+
+function playlist(p: Playlist, by: "count" | "owner"): MusicItem {
+  // `tracks.total` was renamed `items.total` in a later API version; accept either.
+  const count = p.tracks?.total ?? p.items?.total;
+  const sub = by === "owner" || count === undefined ? `Playlist · ${p.owner?.display_name ?? "Spotify"}` : `Playlist · ${count} songs`;
+  return { uri: p.uri, title: p.name, sub, image: cover(p.images), round: false };
+}
+
+/** GET /me/playlists. */
+export function parsePlaylists(json: unknown): MusicItem[] {
+  return present((json as { items?: Array<Playlist | null> }).items).map((p) => playlist(p, "count"));
+}
+
+/** GET /search: a few of each kind, songs first. Spotify can return null entries. */
+export function parseSearch(json: unknown): MusicItem[] {
+  const r = json as {
+    tracks?: { items?: Array<Track | null> };
+    artists?: { items?: Array<{ uri: string; name: string; images?: Images } | null> };
+    albums?: { items?: Array<{ uri: string; name: string; artists?: Named[]; images?: Images } | null> };
+    playlists?: { items?: Array<Playlist | null> };
+  };
+  return [
+    ...present(r.tracks?.items).slice(0, 5).map(track),
+    ...present(r.artists?.items).slice(0, 2).map((a) => ({ uri: a.uri, title: a.name, sub: "Artist", image: cover(a.images), round: true })),
+    ...present(r.albums?.items).slice(0, 2).map((a) => ({ uri: a.uri, title: a.name, sub: `Album · ${names(a.artists)}`, image: cover(a.images), round: false })),
+    ...present(r.playlists?.items).slice(0, 4).map((p) => playlist(p, "owner")),
+  ];
+}
+
+/** GET /me/player/recently-played: each song once, latest first. */
+export function parseRecent(json: unknown): MusicItem[] {
+  const songs = new Map<string, MusicItem>();
+  for (const played of present((json as { items?: Array<{ track: Track | null } | null> }).items)) {
+    if (played.track !== null && !songs.has(played.track.uri)) songs.set(played.track.uri, track(played.track));
+  }
+  return [...songs.values()];
+}
+
+/**
+ * The device to play on: the active one, else a phone, else any. Spotify lists
+ * a phone whose app is open but idle as inactive; naming it still wakes it.
+ */
+export function pickDevice(json: unknown): string | null {
+  const devices = ((json as { devices?: Array<{ id: string | null; is_active: boolean; is_restricted: boolean; type: string }> }).devices ?? []).filter(
+    (d) => d.id !== null && !d.is_restricted,
+  );
+  const device = devices.find((d) => d.is_active) ?? devices.find((d) => d.type === "Smartphone") ?? devices[0];
+  return device?.id ?? null;
+}
+
+/** A song plays on its own; anything else plays as the context it is. */
+export function playBody(uri: string): { uris: string[] } | { context_uri: string } {
+  return uri.startsWith("spotify:track:") ? { uris: [uri] } : { context_uri: uri };
 }
