@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { demoFor, useExerciseDemos } from "../lib/exerciseDemos.js";
 import { EXERCISE_LIBRARY } from "../lib/exercises.js";
+import { HowToDialog, PlayIcon } from "./HowToButton.js";
 import { usePopover } from "./usePopover.js";
 
 /** Enough to scroll through; a longer list is a search that needs more letters. */
@@ -39,6 +41,9 @@ export function ExerciseNameField({
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const listId = useId();
+  const demos = useExerciseDemos();
+  // Held here, not in the list: opening it closes the list, which would unmount it.
+  const [howTo, setHowTo] = useState<string | null>(null);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -133,20 +138,34 @@ export function ExerciseNameField({
               aria-selected={index === active}
               data-active={index === active}
               className="select-option"
-              // pointerdown, as in Select: the outside-click listener runs first
-              // and a click handler would never fire.
-              onPointerDown={(e) => {
-                e.preventDefault();
-                choose(option.name);
-              }}
+              // On click, as in Select, so a finger can scroll the list without
+              // picking what it lands on; mousedown is held back to keep focus in the field.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => choose(option.name)}
               onPointerEnter={() => setActive(index)}
             >
               <span className="select-value">{option.name}</span>
               <span className="combo-note">{option.note}</span>
+              {demos !== undefined && demoFor(demos, option.name) !== undefined && (
+                <button
+                  type="button"
+                  className="combo-howto"
+                  aria-label={`How to do ${option.name}`}
+                  aria-haspopup="dialog"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    close();
+                    setHowTo(option.name);
+                  }}
+                >
+                  <PlayIcon />
+                </button>
+              )}
             </li>
           ))}
         </ul>
       )}
+      {howTo !== null && <HowToDialog name={howTo} onClose={() => setHowTo(null)} />}
     </div>
   );
 }

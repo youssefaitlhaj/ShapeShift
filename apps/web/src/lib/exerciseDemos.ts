@@ -12,7 +12,7 @@ export interface ExerciseDemo {
   steps: string[];
 }
 
-type Demos = Record<string, ExerciseDemo>;
+export type Demos = Record<string, ExerciseDemo>;
 
 let loaded: Demos | undefined;
 let loading: Promise<Demos> | undefined;
@@ -32,11 +32,17 @@ export function demoPhoto(demo: ExerciseDemo, frame: 0 | 1): string {
   return `/exercises/${demo.photos}/${frame}.jpg`;
 }
 
-/** The demo for an exercise name; undefined while loading or when there is none. */
-export function useExerciseDemo(name: string): ExerciseDemo | undefined {
+/** Every demo, by library name; undefined until loaded. */
+export function useExerciseDemos(): Demos | undefined {
   const [demos, setDemos] = useState(loaded);
   useEffect(() => {
     if (demos === undefined) loadDemos().then(setDemos, () => undefined);
   }, [demos]);
+  return demos;
+}
+
+/** The demo for an exercise name; undefined while loading or when there is none. */
+export function useExerciseDemo(name: string): ExerciseDemo | undefined {
+  const demos = useExerciseDemos();
   return demos === undefined ? undefined : demoFor(demos, name);
 }

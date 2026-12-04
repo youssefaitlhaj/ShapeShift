@@ -39,8 +39,8 @@ export function PullToSync({ children }: { children: ReactNode }) {
       // Only from a genuine resting position at the top. Mid-scroll, or with a
       // second finger down (a pinch), this is not a pull.
       if (window.scrollY > 0 || event.touches.length !== 1 || syncing) return;
-      // Gym mode and dialogs scroll on their own, over a page held at the top.
-      if (event.target instanceof Element && event.target.closest(".gym, dialog") !== null) return;
+      // Gym mode, dialogs and dropdown lists scroll on their own, over a page held at the top.
+      if (event.target instanceof Element && event.target.closest(".gym, dialog, .select-list") !== null) return;
       const touch = event.touches[0];
       start.current = touch === undefined ? null : { x: touch.clientX, y: touch.clientY, pulling: false };
     }

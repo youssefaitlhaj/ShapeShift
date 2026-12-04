@@ -362,13 +362,13 @@ export function GymMode({ profile, draft }: { profile: ReadyProfile; draft: Work
               <NotesButton
                 title={exercise.name}
                 notes={planExercise?.notes}
-              />{" "}
-              <HowToButton name={exercise.name} />
+              />
             </h2>
             <p className="gym-meta">
               {target !== undefined && <span>Target {target} reps</span>}
               {lastLine !== undefined && <span>Last time {lastLine}</span>}
             </p>
+            <HowToButton name={exercise.name} labeled />
           </div>
 
           <div className="gym-pips">

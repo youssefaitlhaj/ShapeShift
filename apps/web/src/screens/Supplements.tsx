@@ -6,6 +6,7 @@ import { DateField } from "../components/DateField.js";
 import { Modal } from "../components/Modal.js";
 import { NumberField } from "../components/NumberField.js";
 import { Spinner } from "../components/Spinner.js";
+import { TimeField } from "../components/TimeField.js";
 import { useData } from "../data.js";
 import { type SupplementProduct, lookupSupplement, searchSupplementProducts } from "../lib/foods.js";
 import { formatDate, shortDate } from "../lib/format.js";
@@ -500,11 +501,10 @@ function SupplementEditor({
             <div className="row spread">
               <div className="field" style={{ margin: 0 }}>
                 <label htmlFor={`time-${entry.id}`}>Time</label>
-                <input
+                <TimeField
                   id={`time-${entry.id}`}
-                  type="time"
                   value={entry.time}
-                  onChange={(e) => change(entry.id, { time: e.target.value })}
+                  onChange={(time) => change(entry.id, { time })}
                 />
               </div>
               <button

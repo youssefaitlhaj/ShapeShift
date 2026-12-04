@@ -131,13 +131,11 @@ export function Select<T extends string>({
               aria-selected={option.value === value}
               data-active={index === active}
               className="select-option"
-              // pointerdown, not click: the document-level pointerdown listener
-              // that closes the popover fires first, and a click handler would
-              // never run.
-              onPointerDown={(e) => {
-                e.preventDefault();
-                commit(index);
-              }}
+              // On click, not pointerdown: a finger landing on the list to scroll
+              // it would otherwise pick whatever it touched. mousedown is held
+              // back so the button keeps focus.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => commit(index)}
               onPointerEnter={() => setActive(index)}
             >
               <span>{option.label}</span>
