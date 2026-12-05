@@ -91,7 +91,6 @@
 
 :root[data-theme="bronze"] {
   --paper: #17181b;
-  /* The logo's own ground, so the mark sits flush on a card. */
   --card: #212226;
   --card-sunk: #2a2b30;
   --ink: #f1efe9;
@@ -1429,14 +1428,29 @@ th {
  * the gold. In dark mode the chip's ground matches --card exactly, so it reads
  * as part of the surface.
  */
+/*
+ * The S from the app icon, painted in the theme's accent: logo-mark.png is only
+ * its shape (a transparency mask), so the colour comes from --brand and
+ * changes with the theme.
+ */
 .logo {
+  position: relative;
+  display: inline-block;
   width: 30px;
   height: 30px;
   flex: none;
   border-radius: 50%;
   border: 1px solid var(--rule-strong);
-  object-fit: cover;
-  background: #212226;
+  background: var(--card-sunk);
+}
+
+.logo::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  background: var(--brand);
+  -webkit-mask: url("/logo-mark.png") center / contain no-repeat;
+  mask: url("/logo-mark.png") center / contain no-repeat;
 }
 
 /* ---- App frame -----------------------------------------------------------

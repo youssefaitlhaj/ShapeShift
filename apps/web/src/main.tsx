@@ -71,7 +71,7 @@ function Root() {
         <div className="shell">
           <header className="masthead">
             <div className="masthead-left">
-              <img className="logo" src="/logo.png" alt="" />
+              <span className="logo" aria-hidden="true" />
               <h1 className="wordmark">
                 Shape<span>shift</span>
               </h1>

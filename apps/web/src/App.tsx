@@ -97,7 +97,7 @@ function BodyPage({ title, lead, children }: { title: string; lead?: string; chi
 function Wordmark() {
   return (
     <>
-      <img className="logo" src="/logo.png" alt="" />
+      <span className="logo" aria-hidden="true" />
       <span className="wordmark">
         Shape<span>shift</span>
       </span>
@@ -164,7 +164,7 @@ export function App() {
         <div className="shell">
           <header className="masthead">
             <div className="masthead-left">
-              <img className="logo" src="/logo.png" alt="" />
+              <span className="logo" aria-hidden="true" />
               <h1 className="wordmark">
                 Shape<span>shift</span>
               </h1>
